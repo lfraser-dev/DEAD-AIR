@@ -110,6 +110,22 @@ const SEC = {
     [8.2, 0.6, 0.6, 0.62, 2.1, 2.1], [9.6, 0.9, 0.45, 0.5, 2, 2], [9.8, 0.9, 0.05, 0.05, 2, 2],
   ],
   stallion_cowl: [[-2.0, 1.0, 0.3, 0.1, 2, 2], [-1.6, 1.07, 1.7, 0.5, 2.6, 4], [1.5, 1.15, 1.8, 0.7, 3, 5], [2.6, 1.05, 1.2, 0.5, 2.6, 4], [3.0, 0.95, 0.3, 0.12, 2, 2]],
+  // HIND: a long armoured gunship with a troop cabin: two stepped bubble cockpits in the nose, the cabin behind,
+  // the engine deck on top, a long boom
+  hind: [
+    [-6.0, -0.55, 0.05, 0.05, 2, 2], [-5.85, -0.52, 0.7, 0.75, 2.2, 2.2], [-5.3, -0.42, 1.1, 1.2, 2.4, 2.6], [-4.5, -0.28, 1.35, 1.5, 2.6, 3],
+    [-3.5, -0.12, 1.75, 1.85, 3, 3.6], [-2.4, 0, 2.1, 2.1, 3.2, 4], [1.6, 0, 2.1, 2.1, 3.2, 4], [2.8, 0.2, 1.6, 1.6, 3, 3.4], [3.8, 0.45, 0.9, 0.9, 2.4, 2.4],
+    [8.6, 0.7, 0.55, 0.6, 2.1, 2.1], [10.0, 1.0, 0.45, 0.5, 2, 2], [10.2, 1.0, 0.05, 0.05, 2, 2],
+  ],
+  hind_c1: [[-5.55, 0.02, 0.1, 0.08, 2, 2], [-5.3, 0.14, 0.8, 0.55, 2.4, 3], [-4.65, 0.3, 1.0, 0.78, 2.6, 3], [-4.05, 0.3, 0.95, 0.7, 2.6, 3], [-3.85, 0.2, 0.5, 0.3, 2, 2]],
+  hind_c2: [[-4.1, 0.6, 0.1, 0.08, 2, 2], [-3.85, 0.72, 0.9, 0.6, 2.4, 3], [-3.2, 0.86, 1.05, 0.84, 2.6, 3], [-2.6, 0.84, 1.0, 0.78, 2.6, 3], [-2.35, 0.72, 0.5, 0.36, 2, 2]],
+  hind_cowl: [[-2.6, 1.0, 0.3, 0.1, 2, 2], [-2.2, 1.08, 1.8, 0.6, 2.6, 4], [1.4, 1.18, 1.9, 0.75, 3, 5], [2.6, 1.05, 1.2, 0.5, 2.6, 4], [3.0, 0.95, 0.3, 0.12, 2, 2]],
+  // CORSAIR: a WWII fighter: a big round cowling for the radial engine, a long nose, the cockpit far back, a slim tail
+  corsair: [
+    [-4.32, 0.1, 0.05, 0.05, 2, 2], [-4.28, 0.1, 1.42, 1.42, 2, 2], [-3.6, 0.1, 1.5, 1.5, 2, 2], [-2.0, 0.12, 1.35, 1.45, 2.2, 2.2], [-0.5, 0.15, 1.2, 1.4, 2.2, 2.4],
+    [1.5, 0.22, 0.9, 1.1, 2.2, 2.4], [3.5, 0.32, 0.55, 0.75, 2, 2.2], [4.9, 0.42, 0.3, 0.45, 2, 2], [5.1, 0.42, 0.05, 0.05, 2, 2],
+  ],
+  corsair_c: [[-1.6, 0.72, 0.1, 0.08, 2, 2], [-1.35, 0.84, 0.7, 0.5, 2.4, 3], [-0.6, 0.95, 0.76, 0.64, 2.6, 3], [0.1, 0.92, 0.7, 0.56, 2.6, 3], [0.55, 0.8, 0.3, 0.2, 2, 2]],
   // BRONCO: a short pod for two under a big glass canopy, the tail carried on two booms
   bronco: [
     [-4.4, -0.2, 0.05, 0.05, 2, 2], [-4.2, -0.18, 0.6, 0.7, 2.2, 2.4], [-3.5, -0.1, 1.0, 1.2, 2.5, 2.8], [-2.5, 0, 1.15, 1.4, 2.8, 3],
@@ -176,7 +192,8 @@ const PANES = {
   mule: [[42, 88, -7.5, -6.62], [228, 256, -7.56, -7.02], [12, 40, -7.12, -6.3]],
   lynx: [[50, 88, -4.4, -3.0], [8, 46, -4.0, -2.7], [226, 252, -4.45, -3.7], [14, 38, -1.8, -0.6]],
   stallion: [[50, 88, -5.4, -4.1], [8, 46, -5.0, -3.9], [226, 254, -5.55, -4.8], [14, 34, -3.3, -2.5], [14, 34, -0.6, 0.4]],
-  bronco: [], falcon: [], pelican: [], mosquito: [], fortress: [], gyro: [], biplane: [], zeppelin: [],
+  bronco: [], falcon: [], pelican: [], mosquito: [], fortress: [], gyro: [], biplane: [], zeppelin: [], corsair: [],
+  hind: [[14, 34, -1.7, -1.1], [14, 34, -0.7, -0.1], [14, 34, 0.5, 1.1]],
 };
 
 // Catmull-Rom over the section list: a smooth run of sections, n per span
@@ -273,6 +290,7 @@ export function hullGeometries() {
   for (const k of Object.keys(SEC)) G['h_' + k] = loft(SEC[k], k === 'pod' ? 24 : 48);
   for (const k of Object.keys(PANES)) if (PANES[k].length) G['g_' + k] = panes(SEC[k], PANES[k]);
   // the Reaper's canopies are glass all over
+  G.g_hind_c1 = loft(SEC.hind_c1, 40); G.g_hind_c2 = loft(SEC.hind_c2, 40); G.g_corsair_c = loft(SEC.corsair_c, 40);
   G.g_reaper_c1 = loft(SEC.reaper_c1, 40); G.g_reaper_c2 = loft(SEC.reaper_c2, 40); G.g_viper_c = loft(SEC.viper_c, 40); G.g_harrier_c = loft(SEC.harrier_c, 40); G.g_warthog_c = loft(SEC.warthog_c, 40); G.g_bronco_c = loft(SEC.bronco_c, 40); G.g_pelican_c = loft(SEC.pelican_c, 40); G.g_gyro_c = loft(SEC.gyro_c, 40); G.g_fortress_c = loft(SEC.fortress_c, 40); G.g_mosquito_c = loft(SEC.mosquito_c, 40); G.g_falcon_c = loft(SEC.falcon_c, 40); G.g_alligator_c = loft(SEC.alligator_c, 40);
   Object.assign(G, decalGeometries());
   return G;
@@ -306,6 +324,8 @@ const DEC = {
   fortress: { boom: [3, 8], num: -3, ns: 1.5 },
   biplane: { boom: [1.5, 4.5], num: 0.8, ns: 0.7 },
   zeppelin: { boom: [-6, 6], num: 4, ns: 2.4 },
+  hind: { boom: [4.0, 9.6], num: 1.8, ns: 0.95 },
+  corsair: { boom: [1.5, 4.6], num: 1.0, ns: 0.75 },
 };
 export const DECAL_COLS = {
   shark: [[0.72, 0.07, 0.06], [0.93, 0.93, 0.9], [0.04, 0.04, 0.05]],

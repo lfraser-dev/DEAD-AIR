@@ -346,7 +346,7 @@ export function buildWorld(seed = 1337) {
     return best;
   };
   const streetEnd = (S) => (S.kind === 'town' || S.kind === 'village' ? S.r * 0.98 : S.kind === 'small' ? S.r * 1.05 : S.r * 0.8);
-  const route = (A, B) => {
+  const route = (A, B, rail = false) => {
     // start and finish at the edge of each place, then step across the land, picking the gentlest way that still heads there
     const ang = Math.atan2(B.z - A.z, B.x - A.x), aOut = streetDir(A, ang), aIn = streetDir(B, ang + Math.PI);
     let x = A.x + Math.cos(aOut) * streetEnd(A), z = A.z + Math.sin(aOut) * streetEnd(A);
@@ -392,7 +392,7 @@ export function buildWorld(seed = 1337) {
     for (let i = 0; i < pts.length; i++) if (wetPt[i] || bridgeSeg[i] || (i > 0 && bridgeSeg[i - 1])) hs[i] = DECK;
     for (let i = 0; i < pts.length - 1; i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
-      roads.push([ax, az, bx, bz, hs[i], hs[i + 1]]);
+      if (!rail) roads.push([ax, az, bx, bz, hs[i], hs[i + 1]]);
       if (bridgeSeg[i]) { roadBridge(ax, az, bx, bz, DECK); continue; }
       T.road(ax, az, hs[i], bx, bz, hs[i + 1], 5.5, 15);
       ground.road(ax, az, bx, bz);
@@ -412,6 +412,75 @@ export function buildWorld(seed = 1337) {
     }
   }
   const routes = edges.map(([a, b]) => route(nodes[a], nodes[b]));
+
+  // ---- THE RAILWAY: one big loop round the country. A station just outside each of a ring of towns; the line winds
+  // between them like the roads do (round the hills, over the rivers on bridges). The train itself is in transport.js.
+  const railway = (() => {
+    const cands = spots.filter((q) => q.kind === 'town' || q.kind === 'village'), bins = 7, pick = [];
+    for (let b = 0; b < bins; b++) {
+      let bt = null, bs = Infinity;
+      for (const q of cands) {
+        const a = Math.atan2(q.z - cz, q.x - cx), bi = Math.floor(((a + Math.PI) / (Math.PI * 2)) * bins) % bins, d = Math.hypot(q.x - cx, q.z - cz);
+        if (bi !== b || d < 1700 || d > 4700) continue;
+        const sc = Math.abs(d - 2900) + (q.kind === 'town' ? 0 : 300);
+        if (sc < bs) { bs = sc; bt = q; }
+      }
+      if (bt) pick.push(bt);
+    }
+    if (pick.length < 4) return null;
+    const st = pick.map((q) => {
+      const a = Math.atan2(q.z - cz, q.x - cx), d = q.r + 50, x = q.x + Math.cos(a) * d, z = q.z + Math.sin(a) * d;
+      const y = Math.max(WATER + 1.6, T.heightAt(x, z));
+      T.flatten(x, z, 34, y, 30);
+      return { x, z, r: 0, kind: 'rail', y, spot: q, i: -1 };
+    });
+    const P = [], H = [], at = [];
+    for (let i = 0; i < st.length; i++) {
+      const r = route(st[i], st[(i + 1) % st.length], true);
+      at.push(P.length);
+      for (let k = 0; k < r.pts.length - 1; k++) { P.push(r.pts[k]); H.push(r.hs[k]); }
+    }
+    // smooth it into a proper curve (Catmull-Rom), one point every ~10 m
+    const n = P.length, pts = [], stIdx = [];
+    for (let i = 0; i < n; i++) {
+      const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
+      const L = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), steps = Math.max(1, Math.round(L / 10));
+      if (at.includes(i)) stIdx.push(pts.length);
+      for (let k = 0; k < steps; k++) {
+        const t = k / steps, t2 = t * t, t3 = t2 * t;
+        const cr = (a, b2, c, d) => 0.5 * (2 * b2 + (-a + c) * t + (2 * a - 5 * b2 + 4 * c - d) * t2 + (-a + 3 * b2 - 3 * c + d) * t3);
+        pts.push([cr(p0[0], p1[0], p2[0], p3[0]), H[i] + (H[(i + 1) % n] - H[i]) * t, cr(p0[1], p1[1], p2[1], p3[1])]);
+      }
+    }
+    const cum = [0];
+    for (let i = 1; i <= pts.length; i++) { const a = pts[i - 1], b = pts[i % pts.length]; cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[2] - a[2])); }
+    // the track: ballast, two rails and the sleepers (drawn as a dark band under the rails)
+    const BAL = [0.36, 0.34, 0.31], SLP = [0.24, 0.19, 0.15], RAIL = [0.55, 0.53, 0.5];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length], L = Math.hypot(b[0] - a[0], b[2] - a[2]);
+      if (L < 0.5) continue;
+      const yaw = Math.atan2(b[0] - a[0], b[2] - a[2]), pitch = -Math.atan2(b[1] - a[1], L), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, mz = (a[2] + b[2]) / 2;
+      const ux = (b[0] - a[0]) / L, uz = (b[2] - a[2]) / L;
+      rot(mx, my - 0.25, mz, [pitch, yaw, 0], 3.6, 0.4, L + 0.3, { color: BAL, tex: 7, solid: false, noShadow: true });
+      rot(mx, my + 0.1, mz, [pitch, yaw, 0], 2.6, 0.12, L + 0.3, { color: SLP, tex: 62, solid: false, noShadow: true });
+      for (const sd of [-0.75, 0.75]) rot(mx + uz * sd, my + 0.25, mz - ux * sd, [pitch, yaw, 0], 0.1, 0.16, L + 0.3, { color: RAIL, mat: 'metal', solid: false, noShadow: true });
+    }
+    // the stations: a platform, a shelter with a bench, a sign post and two lamps
+    const stations = stIdx.map((k, j) => {
+      const a = pts[k], b = pts[(k + 1) % pts.length], L = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, ux = (b[0] - a[0]) / L, uz = (b[2] - a[2]) / L, yaw = Math.atan2(ux, uz);
+      const px = a[0] + uz * 4.2, pz = a[2] - ux * 4.2, y = a[1];
+      rot(px, y - 0.6, pz, [0, yaw, 0], 4, 1.5, 60, { color: [0.6, 0.58, 0.54], tex: 3 });
+      rot(px - uz * 1.85, y + 0.9, pz + ux * 1.85, [0, yaw, 0], 0.25, 0.05, 60, { color: [0.95, 0.8, 0.1], solid: false });
+      rot(px + uz * 1.2, y + 2.4, pz - ux * 1.2, [0, yaw, 0], 1.6, 0.12, 9, { color: [0.3, 0.32, 0.3], mat: 'metal' });
+      for (const t of [-4, 4]) rot(px + uz * 1.8 + ux * t, y + 0.9, pz - ux * 1.8 + uz * t, [0, yaw, 0], 0.12, 1.6, 0.12, { color: [0.3, 0.32, 0.3], mat: 'metal' });
+      rot(px + uz * 1.3, y + 1.15, pz - ux * 1.3, [0, yaw, 0], 0.5, 0.15, 3, { color: [0.45, 0.3, 0.18], mat: 'wood' });
+      rot(px + ux * 12, y + 2.6, pz + uz * 12, [0, yaw, 0], 0.15, 3.4, 0.15, { color: [0.2, 0.22, 0.2], mat: 'metal' });
+      rot(px + ux * 12, y + 4.1, pz + uz * 12, [0, yaw, 0], 0.2, 0.7, 2.6, { color: [0.12, 0.25, 0.5] });
+      for (const t of [-22, 22]) { rot(px + ux * t, y + 2.4, pz + uz * t, [0, yaw, 0], 0.12, 3.6, 0.12, { color: [0.2, 0.22, 0.2], mat: 'metal' }); rot(px + ux * t, y + 4.2, pz + uz * t, [0, yaw, 0], 0.3, 0.2, 0.3, { color: [1, 0.9, 0.7], em: 1, solid: false }); }
+      return { s: cum[k], x: a[0], y, z: a[2], spot: st[j].spot, name: '' };
+    });
+    return { pts, cum, L: cum[cum.length - 1], stations };
+  })();
 
   // water: one big sheet at sea level shows wherever the land dips below it
   add([-TH, WATER - 40, -TH], [TH, WATER, TH], { color: [0.16, 0.27, 0.3], tex: 15, noShadow: true, noBullet: true });
@@ -1422,7 +1491,23 @@ export function buildWorld(seed = 1337) {
   at(hx + 15, 0.1, hz + 14, 3, 1.1, 1.2, { color: [0.75, 0.15, 0.1], mat: 'paint', shape: 0.08 });
   for (let s = -9; s <= 9; s++) for (const zz of [-19.6, 19.6]) at(hx + s * 2, 0.12, hz + zz, 1, 0.02, 0.4, { color: s % 2 ? [0.95, 0.75, 0.1] : [0.08, 0.08, 0.08], noShadow: true, solid: false });
 
-  return { world, terrain: T, ground, roofs, burning, open, loot, roads, towns, cities, city: { x: cx, z: cz, r: CITY_R, y: cityY, iw: IW, il: IL, park: cityPark }, boro, bridges, grids, spire, fort, ironside, hospital, masts, airfield, lab, lairs, fobs: [spire, fort, airfield, ironside].filter(Boolean) };
+  const HALTS = ['CROSSWAYS JUNCTION', 'WILLOW HALT', 'IRON BRIDGE', 'SUMMIT HALT', 'BRACKEN JUNCTION', 'COPPER HILL', 'LONGMEAD', 'ELM HALT'];
+  if (railway) for (const s2 of railway.stations) { const t = towns.find((q) => Math.abs(q.x - s2.spot.x) < 0.01 && Math.abs(q.z - s2.spot.z) < 0.01); s2.name = t && t.name !== 'NOWHERE' ? t.name : HALTS.shift(); delete s2.spot; }
+  // ---- THE CRUISE SHIP: anchored in the deepest, widest bit of open water nearest the city (transport.js rocks it)
+  let liner = null;
+  { let bs = Infinity;
+    for (let x = cx - 3800; x < cx + 3800; x += 40) for (let z = cz - 3800; z < cz + 3800; z += 40) {
+      if (T.heightAt(x, z) > WATER - 6) continue;
+      for (const yaw of [0, Math.PI / 2]) {
+        const c = Math.cos(yaw), sn = Math.sin(yaw); let ok = true;
+        for (let a = -95; a <= 95 && ok; a += 19) for (const b of [-70, -35, 0, 35, 70]) { const px = x + sn * a + c * b, pz = z + c * a - sn * b; if (T.heightAt(px, pz) > WATER - 4) { ok = false; break; } }
+        if (!ok) continue;
+        const sc = Math.hypot(x - cx, z - cz);
+        if (sc < bs) { bs = sc; liner = { x, z, yaw }; }
+      }
+    }
+  }
+  return { world, terrain: T, ground, roofs, railway, ship: liner, burning, open, loot, roads, towns, cities, city: { x: cx, z: cz, r: CITY_R, y: cityY, iw: IW, il: IL, park: cityPark }, boro, bridges, grids, spire, fort, ironside, hospital, masts, airfield, lab, lairs, fobs: [spire, fort, airfield, ironside].filter(Boolean) };
 }
 
 // THE SPIRE: a tower 170 m tall with a landing bay cut into one side 70 m up, and a big flight deck sticking out over

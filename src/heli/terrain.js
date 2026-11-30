@@ -278,17 +278,30 @@ export class GeoWorld extends World {
     super(); this.terrain = terrain;
     this.ground = { color: [0.3, 0.33, 0.2], solid: true, id: -1, terrain: true, min: [0, 0, 0], max: [0, 0, 0] };
     this.trees = null;      // set by the forest (trees.js)
+    this.movers = [];       // moving decks (the train's roofs, the ship): see transport.js
+  }
+  moverOverlap(min, max) {
+    for (const m of this.movers) { const b = m.overlap(min, max); if (b) return b; }
+    return null;
   }
   pointInside(p) { return p[1] < this.terrain.heightAt(p[0], p[2]) || super.pointInside(p); }
   firstOverlap(min, max, ignore) {
     const b = super.firstOverlap(min, max, ignore);
     if (b) return b;
+    if (this.movers.length) { const m = this.moverOverlap(min, max); if (m) return m; }
     const T = this.terrain, h = Math.max(T.heightAt(min[0], min[2]), T.heightAt(max[0], min[2]), T.heightAt(min[0], max[2]), T.heightAt(max[0], max[2]), T.heightAt((min[0] + max[0]) / 2, (min[2] + max[2]) / 2));
     if (min[1] < h) return { ...this.ground, min: [min[0] - 0.01, -1e4, min[2] - 0.01], max: [max[0] + 0.01, h, max[2] + 0.01] };
     return this.trees ? this.trees.overlap(min, max) : null;
   }
   raycast(o, d, maxT = 500, bullets = true, skip = null) {
-    const b = super.raycast(o, d, maxT, bullets, skip);
+    let b = super.raycast(o, d, maxT, bullets, skip);
+    // the moving decks: only for rays looking straight down (landing, standing on them, the height under you)
+    if (this.movers.length && d[1] < -0.97) for (const m of this.movers) {
+      const top = m.topAt(o[0], o[2]);
+      if (top == null || top > o[1]) continue;
+      const t = o[1] - top;
+      if (t <= (b ? b.t : maxT)) b = { t, point: [o[0], top, o[2]], normal: [0, 1, 0], box: m.box };
+    }
     const g = this.terrain.raycast(o, d, b ? b.t : maxT);
     if (g && (!b || g.t < b.t)) return { t: g.t, point: g.point, normal: g.normal, box: this.ground };
     return b;

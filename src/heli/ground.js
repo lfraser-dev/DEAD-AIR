@@ -64,15 +64,24 @@ export class Ground {
   vehicles() { return this.units.filter((u) => u.kind === 'veh'); }
   team() { return this.units.filter((u) => u.kind === 'inf'); }
   // ---- J: set the vehicle down, or hook it back up
+  // a train carriage under this point (to ride on top of)
+  trainUnder(x, z) {
+    const T = this.g.train; if (!T) return null;
+    for (const car of T.cars) if (car.deck.topAt(x, z) != null) return car;
+    return null;
+  }
   vehicleKey() {
-    const g = this.g, H = g.heli, agl = g.agl ?? 99, sp = Math.hypot(H.vel[0], H.vel[2]);
+    const g = this.g, H = g.heli, agl = g.agl ?? 99, tc0 = this.trainUnder(H.pos[0], H.pos[2]), rv = tc0 ? tc0.deck.vel : [0, 0, 0], sp = Math.hypot(H.vel[0] - rv[0], H.vel[2] - rv[2]);
     if (this.sling) {
       if (agl > 18) { g.feed('COME DOWN UNDER 18 M TO SET IT DOWN', 'y'); return; }
       if (sp > 9) { g.feed('SLOW DOWN TO SET IT DOWN', 'y'); return; }
       const x = H.pos[0], z = H.pos[2];
-      if (g.groundAt(x, z) < WATER + 0.3 || g.horde.blockedAt(x, z) || H.pos[1] - g.groundAt(x, z) > 20) { g.feed('NOT HERE: FIND OPEN GROUND (NOT A ROOF, NOT WATER)', 'y'); return; }
+      const tc = this.trainUnder(x, z);
+      if (tc && tc.k !== 'flat') { g.feed('ON THE TRAIN IT ONLY FITS ON THE FLATCAR AT THE BACK', 'y'); return; }
+      if (!tc && (g.groundAt(x, z) < WATER + 0.3 || g.horde.blockedAt(x, z) || H.pos[1] - g.groundAt(x, z) > 20)) { g.feed('NOT HERE: FIND OPEN GROUND (NOT A ROOF, NOT WATER)', 'y'); return; }
       const V = VEH[this.sling];
       const u = { kind: 'veh', type: this.sling, pos: [x, g.groundAt(x, z), z], yaw: Math.atan2(-H.fwd[0], -H.fwd[2]) + Math.PI, hp: V.hp, max: V.hp, cd: 0, aim: 0, seek: 0, id: Math.random().toString(36).slice(2, 7) };
+      if (tc) { u.ride = { car: tc, deck: tc.deck, lx: 0, lz: 0, yaw: 0 }; g.feed(`${V.n} IS RIDING THE TRAIN'S FLATCAR · IT SHOOTS FROM THERE`, 'g'); }
       u.tgt = { kind: 'chase', r: 2.4, alive: true, x, z, unit: u };
       this.units.push(u); this.sling = null;
       g.feed(`${V.n} IS DOWN · IT FIGHTS ON ITS OWN · 4 FOLLOW · 5 HOLD · 6 CHARGE · J TO HOOK IT BACK`, 'g'); g.snd.slam?.(0.4);
@@ -102,16 +111,18 @@ export class Ground {
     if (!crew.length) { g.feed('NO TEAM ABOARD · RECRUIT ONE IN THE HANGAR', 'y'); return; }
     if (g.raid) { g.feed('THE TEAM IS BUSY WITH A RAID', 'y'); return; }
     if (agl > 15) { g.feed('COME DOWN UNDER 15 M TO FAST-ROPE THEM DOWN', 'y'); return; }
-    if (g.groundAt(H.pos[0], H.pos[2]) < WATER + 0.3) { g.feed('NOT INTO THE WATER', 'y'); return; }
-    if (H.pos[1] - g.groundAt(H.pos[0], H.pos[2]) > 16 || g.horde.blockedAt(H.pos[0], H.pos[2])) { g.feed('GET DOWN OVER OPEN GROUND (NOT A ROOF)', 'y'); return; }
+    const tc = this.trainUnder(H.pos[0], H.pos[2]);
+    if (!tc && g.groundAt(H.pos[0], H.pos[2]) < WATER + 0.3) { g.feed('NOT INTO THE WATER', 'y'); return; }
+    if (!tc && (H.pos[1] - g.groundAt(H.pos[0], H.pos[2]) > 16 || g.horde.blockedAt(H.pos[0], H.pos[2]))) { g.feed('GET DOWN OVER OPEN GROUND (NOT A ROOF)', 'y'); return; }
     crew.forEach((m, i) => {
       const a = (i / crew.length) * Math.PI * 2, x = H.pos[0] + Math.cos(a) * 3, z = H.pos[2] + Math.sin(a) * 3;
       const u = { kind: 'inf', m, pos: [x, g.groundAt(x, z), z], yaw: a, cd: Math.random(), seek: Math.random() * 0.3, slot: i, rope: Math.min(agl, 15), id: m.id };
+      if (tc) { const [lx, lz] = tc.deck.local(H.pos[0], H.pos[2]); u.ride = { car: tc, deck: tc.deck, lx: Math.max(-tc.deck.hx + 0.4, Math.min(tc.deck.hx - 0.4, lx + (i % 2 ? 0.5 : -0.5))), lz: Math.max(-tc.deck.hz + 0.5, Math.min(tc.deck.hz - 0.5, lz + (i - crew.length / 2) * 1.4)) }; }
       u.tgt = { kind: 'chase', r: 0.5, alive: true, x, z, unit: u };
       m.aboard = false; m.ground = true;
       this.units.push(u);
     });
-    g.feed(`${crew.length} ON THE GROUND · THEY FIGHT · 4 FOLLOW · 5 HOLD · 6 CHARGE · U TO TAKE THEM BACK`, 'g'); g.snd.grappleRelease?.();
+    if (tc) g.feed(`${crew.length} ON THE TRAIN ROOF · THEY RIDE ALONG AND SHOOT · U TO TAKE THEM BACK`, 'g'); else g.feed(`${crew.length} ON THE GROUND · THEY FIGHT · 4 FOLLOW · 5 HOLD · 6 CHARGE · U TO TAKE THEM BACK`, 'g'); g.snd.grappleRelease?.();
   }
   // a zombie got its teeth into one of them
   hurt(u, dmg) {
@@ -150,7 +161,7 @@ export class Ground {
     const lead = this.vehicles()[0];
     for (const u of this.units) {
       const veh = u.kind === 'veh', spd = veh ? VEH[u.type].spd : 4.6;
-      if (u.rope > 0) { u.rope = Math.max(0, u.rope - dt * 9); continue; }
+      if (u.rope > 0) { u.rope = Math.max(0, u.rope - dt * 9 * (g.S && g.S.perk === 'hind' ? 2 : 1)); continue; }
       // move
       let tx = null, tz = null, stopAt = veh ? 22 : 4;
       const V = veh ? VEH[u.type] : null;
@@ -167,6 +178,7 @@ export class Ground {
           const a = (u.slot || 0) * 1.3 + 0.6; tx = lead.pos[0] + Math.cos(a) * 6; tz = lead.pos[2] + Math.sin(a) * 6;
         } else { const a = (u.slot || 0) * 1.3; tx = goal[0] + Math.cos(a) * (veh ? 0 : 7); tz = goal[1] + Math.sin(a) * (veh ? 0 : 7); }
       }
+      if (u.ride) tx = null;                                                          // riding the train: it does the moving
       const busy = u.target && u.target.alive && !veh && this.order !== 'charge';   // the team stop to shoot (unless they're charging)
       if (tx != null && !busy) {
         const dx = tx - u.pos[0], dz = tz - u.pos[2], d = Math.hypot(dx, dz);
@@ -182,7 +194,8 @@ export class Ground {
           u.moving = true;
         } else u.moving = false;
       } else u.moving = false;
-      u.pos[1] = g.groundAt(u.pos[0], u.pos[2]);
+      if (u.ride) { const p = u.ride.deck.toWorld(u.ride.lx, u.ride.lz); u.pos[0] = p[0]; u.pos[1] = p[1]; u.pos[2] = p[2]; if (veh) u.yaw = u.ride.deck.yaw + Math.PI; u.moving = false; }
+      else u.pos[1] = g.groundAt(u.pos[0], u.pos[2]);
       u.tgt.x = u.pos[0]; u.tgt.z = u.pos[2];
       if (V && V.ram) this.ramTick(u, dt);
       if (V && V.heal) this.healTick(u, dt);
@@ -219,7 +232,7 @@ export class Ground {
           }
           if (W.rate < 15 || Math.random() < 0.4) g.tracer(o, d.map((c) => c / L), L, -1);
           if (W.splash) { g.blastAll([z.x, z.y + 0.5, z.z], W.splash, 300, W.dmg * 0.6, 'team'); g.boom?.([z.x, z.y + 0.5, z.z], 0.6); }
-          g.horde.damage(z, W.dmg * role, [d[0] / L * 2, 0.5, d[2] / L * 2], 'team');
+          g.horde.damage(z, W.dmg * role * (!veh && g.S && g.S.perk === 'hind' ? 1.25 : 1), [d[0] / L * 2, 0.5, d[2] / L * 2], 'team');
           if (!veh) u.m.flashT = 0.06; else u.flash = 0.06;
           if (this.t - (this.lastSnd || 0) > 0.09) { this.lastSnd = this.t; const near = Math.hypot(o[0] - H.pos[0], o[2] - H.pos[2]); if (near < 250) g.snd.burst?.(0.05, veh && W.splash ? 300 : 1400, 0.12 * (1 - near / 250), 'bandpass', 1.2); }
         }

@@ -133,6 +133,18 @@ export const AIRFRAMES = {
       cabin: [1.02, 0, -0.4], winch: [1.02, 0.1, -0.9], flir: [1, 0.1, -2.0], speaker: [1.05, 0.1, -1.2], skids: [0.95, 0.1, -0.4], light: [1, 0.12, -2.0], medbay: [1.02, 0, -0.9], drops: [1.05, 0, -0.4],
       radio: [1, -0.15, 2.0], racks: [1.1, -0.1, -0.6], nvg: [1, 0.12, -2.0], flares: [1, 0.2, 1.8], beacon: [1, 0.2, 1.8], suppress: [1.05, 0.2, -0.8], repair: [1.02, 0, -0.6], ammo: [1, 0.1, -2.0], sniper: [1.02, 0, -1.6] },
   },
+  hind: {
+    hubs: [[2.25, -0.2, 1.15, 5]], tail: [-0.32, 1.95, 9.9, 1.05], cam: 1.3,
+    off: { gun: [1, 0.3, -2.4], rockets: [1.3, 0.2, 0.4], racks: [1.3, 0.2, 0.4], pods: [1.3, 0.2, 0.4], bombs: [1.05, 0.2, 0.2], armor: [0.95, 0, -0.4], engine: [1.0, 0.1, -0.6],
+      door: [1.0, 0, 0.3], fuel: [1.05, 0.05, 0.3], cabin: [1.0, 0, 0.1], winch: [1.0, 0.1, 0.2], flir: [1, 0.3, -2.6], light: [1, 0.3, -2.5], nvg: [1, 0.3, -2.6], ammo: [1, 0.3, -2.4],
+      skids: [0.95, 0.1, 0.2], radio: [1, -0.1, 2.4], drops: [1.05, 0, 0.2], suppress: [1.0, 0.2, -0.4], repair: [1.0, 0, -0.2], sniper: [1.0, 0, 0.3] },
+  },
+  corsair: {
+    hubs: [], tail: null, cam: 1.0,
+    off: { gun: [0.4, 0.75, 1.0], rockets: [2.5, 0.35, -0.4], bombs: [0.6, 0.55, 0.0], armor: [0.6, 0.15, 0.2], engine: [0.55, -0.6, -0.6], fuel: [2.5, 0.35, -0.4],
+      flir: [0.6, 0.65, 1.0], light: [0.6, 0.65, 1.0], radio: [0.5, -0.9, 0.8], racks: [2.5, 0.35, -0.4], nvg: [0.6, 0.65, 1.0], suppress: [0.5, -0.6, 0.6], ammo: [0.4, 0.75, 1.0],
+      repair: [0.6, 0, 0], drops: [0.6, 0.5, 0], pods: [2.5, 0.35, -0.4], hardpoints: [2.5, 0.35, -0.4] },
+  },
   bronco: {
     hubs: [], tail: null, cam: 1.05,
     off: { gun: [0.55, 0.35, -1.0], rockets: [1.13, 0.3, -0.98], bombs: [0.8, 0.36, -0.2], armor: [0.6, 0.05, -0.6], engine: [1.0, 0.2, -0.6], fuel: [1.3, 0.3, -0.4],
@@ -347,6 +359,8 @@ export function chopperParts(eq, paint, st, H, kind = 'warhorse') {
   const TIP = paint.tips || paint.stripe || [0.9, 0.8, 0.2];
   const coax = (eq.rotor === 2 || AF.coax) && kind !== 'mule', comp = eq.rotor === 3;
   let nb = nb0, R = R0, hz = 0.3;
+  // at rest the long blades sag under their own weight; spinning, they fly straight out
+  const droop = clamp(1 - (st.rpm || 0) / 0.55, 0, 1) * 0.06, dS = Math.sin(droop);
   const rotorAt = (y, a0, dir) => {
     add('rotor', [0, y, hz], [0, a0 * dir, 0], [0.75, 0.24, 0.75], GUNM, { mat: 'metal', shape: 'cylY' });
     add('rotor', [0, y + 0.17, hz], [0, 0, 0], [0.48, 0.24, 0.48], STEEL, { mat: 'steel', shape: 'sphere' });   // hub cap
@@ -356,16 +370,16 @@ export function chopperParts(eq, paint, st, H, kind = 'warhorse') {
       add('rotor', [-Math.sin(a) * 0.62, y + 0.04, hz - Math.cos(a) * 0.62], [0, a, 0], [0.26, 0.16, 0.6], GUNM, { mat: 'metal', shape: 0.05 });   // blade grip
       add('rotor', [-Math.sin(a + 0.4) * 0.42, y - 0.13, hz - Math.cos(a + 0.4) * 0.42], [0, 0, 0], [0.04, 0.32, 0.04], STEEL, { mat: 'steel' }); // pitch link
       const cw = comp ? 0.6 : 0.42;
-      add('rotor', [-Math.sin(a) * R / 2, y + 0.04, hz - Math.cos(a) * R / 2], [0.0, a, 0.05], [cw, 0.07, R], DARK, { mat: 'metal', shape: 0.03 });
+      add('rotor', [-Math.sin(a) * R / 2, y + 0.04 - dS * R / 2, hz - Math.cos(a) * R / 2], [-droop, a, 0.05], [cw, 0.07, R], DARK, { mat: 'metal', shape: 0.03 });
       if (comp) {
         // composite: a wider blade with a swept, anhedral tip and a steel leading edge
         const tx = -Math.sin(a) * (R + 0.35) - Math.cos(a) * 0.12, tz = hz - Math.cos(a) * (R + 0.35) + Math.sin(a) * 0.12;
-        add('rotor', [tx, y + 0.0, tz], [0, a + 0.35, -0.12], [0.42, 0.06, 0.8], DARK, { mat: 'metal', shape: 0.025 });
-        add('rotor', [-Math.sin(a) * R / 2 - Math.cos(a) * 0.29, y + 0.05, hz - Math.cos(a) * R / 2 + Math.sin(a) * 0.29], [0, a, 0], [0.05, 0.075, R * 0.96], STEEL, { mat: 'steel' });
-        add('rotor', [tx, y + 0.01, tz], [0, a + 0.35, -0.12], [0.43, 0.065, 0.3], TIP, { shape: undefined, em: glow ? 0.6 : 0 });
+        add('rotor', [tx, y + 0.0 - dS * R, tz], [-droop, a + 0.35, -0.12], [0.42, 0.06, 0.8], DARK, { mat: 'metal', shape: 0.025 });
+        add('rotor', [-Math.sin(a) * R / 2 - Math.cos(a) * 0.29, y + 0.05 - dS * R / 2, hz - Math.cos(a) * R / 2 + Math.sin(a) * 0.29], [-droop, a, 0], [0.05, 0.075, R * 0.96], STEEL, { mat: 'steel' });
+        add('rotor', [tx, y + 0.01 - dS * R, tz], [-droop, a + 0.35, -0.12], [0.43, 0.065, 0.3], TIP, { shape: undefined, em: glow ? 0.6 : 0 });
       } else {
-        add('rotor', [-Math.sin(a) * (R - 0.2), y + 0.05, hz - Math.cos(a) * (R - 0.2)], [0, a, 0], [0.43, 0.075, 0.4], TIP, { shape: undefined, em: glow ? 0.6 : 0 });
-        if (paint.tips2) add('rotor', [-Math.sin(a) * (R - 0.55), y + 0.05, hz - Math.cos(a) * (R - 0.55)], [0, a, 0], [0.435, 0.078, 0.3], paint.tips2, { shape: undefined });
+        add('rotor', [-Math.sin(a) * (R - 0.2), y + 0.05 - dS * (R - 0.2), hz - Math.cos(a) * (R - 0.2)], [-droop, a, 0], [0.43, 0.075, 0.4], TIP, { shape: undefined, em: glow ? 0.6 : 0 });
+        if (paint.tips2) add('rotor', [-Math.sin(a) * (R - 0.55), y + 0.05 - dS * (R - 0.55), hz - Math.cos(a) * (R - 0.55)], [-droop, a, 0], [0.435, 0.078, 0.3], paint.tips2, { shape: undefined });
       }
     }
     if (st.rpm > 0.35) add(null, [0, y + 0.04, hz], [0, 0, 0], [R * 2 + (comp ? 0.7 : 0), 0.03, R * 2 + (comp ? 0.7 : 0)], [0.15, 0.15, 0.15], { shape: 'cylY', alpha: 0.1 * st.rpm });
@@ -523,7 +537,7 @@ export function chopperParts(eq, paint, st, H, kind = 'warhorse') {
     for (const dz of [-0.6, 0.9]) add('fuel', [x, -1.05, 0.4 + dz], [0, 0, 0], [0.78, 0.78, 0.1], [0.85, 0.65, 0.1], { shape: 'cyl' });
   }
 
-  const jet = ['harrier', 'falcon', 'mosquito', 'gyro', 'biplane', 'zeppelin', 'fortress'].includes(kind), skY = { warthog: 0.2, stallion: 0.3, bronco: 0.4 }[kind] || 0;
+  const jet = ['harrier', 'falcon', 'mosquito', 'gyro', 'biplane', 'zeppelin', 'fortress', 'corsair'].includes(kind), skY = { warthog: 0.2, stallion: 0.3, bronco: 0.4 }[kind] || 0;
   if (eq.fuel === 3 && !jet && kind !== 'lynx') for (const x of [-1, 1]) add('fuel', [x * 1.16, 0.35, 1.9], [0, 0, 0], [0.22, 0.22, 0.04], [0.85, 0.65, 0.1], { shape: 'cyl', r: [0, Math.PI / 2, 0] });
 
   // ---- armour
@@ -542,7 +556,7 @@ export function chopperParts(eq, paint, st, H, kind = 'warhorse') {
     add('armor', [0, -1.2, 0.2], [0, 0, 0], [1.8, 0.1, 3.0], PLATE, { mat: 'metal', shape: 0.03 });
   }
   if (ar >= 3) {
-    if (!['bronco', 'gyro', 'biplane', 'zeppelin', 'fortress'].includes(kind)) for (const z of [3.0, 4.6, 6.2]) add('armor', [0, z < 4 ? 0.42 : 0.5, z], [0, 0, 0], [z < 4 ? 1.0 : 0.72, z < 4 ? 1.0 : 0.72, 0.22], PLATE, { mat: 'metal', shape: 0.1 });
+    if (!['bronco', 'gyro', 'biplane', 'zeppelin', 'fortress', 'corsair'].includes(kind)) for (const z of [3.0, 4.6, 6.2]) add('armor', [0, z < 4 ? 0.42 : 0.5, z], [0, 0, 0], [z < 4 ? 1.0 : 0.72, z < 4 ? 1.0 : 0.72, 0.22], PLATE, { mat: 'metal', shape: 0.1 });
     if (kind !== 'zeppelin') for (const x of [-1.25, 1.25]) add('armor', [x * (kind === 'stallion' ? 0.92 : kind === 'falcon' ? 0.86 : kind === 'fortress' ? 0.82 : 1), -1.6 + skY, 0.25], [0, 0, 0], [0.08, 0.35, 3.4], PLATE, { mat: 'metal', shape: 0.02 });
   }
 
@@ -833,6 +847,15 @@ export function chopperParts(eq, paint, st, H, kind = 'warhorse') {
       BRACKETS.set(key, L);
     }
     for (const b of L) add(null, b.p, [0, 0, 0], b.s, GUNM, { mat: 'metal', shape: 0.01 });
+  }
+  // a soft glow round every little light (nav lights, strobes, beacons), so they read from a distance and at night
+  const nOut = out.length;
+  for (let i = 0; i < nOut; i++) {
+    const q = out[i];
+    if (q.emissive < 0.9 || q.shape !== 'sphere' || Math.max(q.scale[0], q.scale[1], q.scale[2]) > 0.22) continue;
+    const m = new Float32Array(q.model), k = 3.4;
+    for (let c = 0; c < 12; c++) if (c % 4 !== 3) m[c] *= k;
+    out.push({ slot: q.slot, model: m, scale: q.scale.map((v) => v * k), color: q.color, emissive: 1, shape: 'sphere', alpha: 0.2, edges: 0, tex: 0 });
   }
   return out;
 }
@@ -1168,6 +1191,81 @@ function hullFor(kind, B, add, st, eq, paint, M) {
     tailRotor(0.32, 1.85, 9.5, 1.0);
     strobe([0, 1.7, 2.6]);
     if (paint.stripe) B([0, 0.25, 4.6], [0.7, 0.7, 0.5], paint.stripe, { shape: 0.2, em: glow ? 0.8 : 0 });
+  } else if (kind === 'hind') {
+    // HIND: a heavy gunship that carries a squad: two stepped bubble cockpits, round engine intakes either side of the
+    // rotor, exhausts angled out, stub wings drooping down with two pylons and a launch rail each, a troop door on each
+    // side, retracting wheels, the tail rotor on the left of a swept fin
+    const tx = camo ? 80 + camo : 65;
+    M('h_hind'); M('h_hind_cowl'); M('g_hind', GLASS); M('g_hind_c1', GLASS); M('g_hind_c2', GLASS);
+    B([0, 0.66, -4.62], [1.0, 0.05, 0.06], trim, { shape: 0.03 }); B([0, 1.2, -3.2], [1.05, 0.05, 0.06], trim, { shape: 0.03 });   // canopy frames
+    B([0, 0.8, -4.0], [0.06, 0.5, 0.06], trim, {}); B([0, 1.27, -2.6], [0.06, 0.5, 0.06], trim, {});
+    for (const x of [-1, 1]) {
+      B([x * 0.55, 1.3, -2.1], [0.56, 0.56, 0.7], body, { shape: 'cyl', tex: tx });                                    // engine intakes
+      B([x * 0.55, 1.3, -2.47], [0.5, 0.5, 0.04], [0.26, 0.27, 0.25], { shape: 'cyl', mat: 'metal' });                  // dust filter
+      B([x * 0.55, 1.3, -2.5], [0.2, 0.2, 0.1], STEEL, { shape: 'sphere', mat: 'steel' });
+      B([x * 1.0, 1.15, 1.75], [0.4, 0.4, 0.9], GUNM, { shape: 'cyl', mat: 'metal', r: [0, x * 0.55, 0] });             // exhausts, angled out
+      B([x * 1.25, 1.15, 2.1], [0.3, 0.3, 0.03], [1, 0.45, 0.15], { shape: 'cyl', em: 0.3 + (st.rpm || 0) * 0.3, r: [0, x * 0.55, 0] });
+      B([x * 1.85, -0.28, 0.3], [2.5, 0.16, 1.5], body, { shape: 0.05, r: [0, 0, -x * 0.18], tex: tx });                // stub wing (anhedral)
+      for (const px of [1.45, 2.35]) B([x * px, -0.55 - (px - 1.0) * 0.18, 0.25], [0.14, 0.35, 0.95], GUNM, { mat: 'metal' });   // pylons
+      B([x * 3.1, -0.62, 0.3], [0.2, 0.55, 1.4], GUNM, { mat: 'metal' });                                                // wingtip launch rail
+      B([x * 1.065, -0.05, 0.25], [0.03, 1.5, 1.25], [0.07, 0.07, 0.08], { mat: 'metal' });                             // troop door (split, the top half open)
+      B([x * 1.07, 0.72, 0.25], [0.04, 0.05, 1.35], GUNM, { mat: 'metal' });
+      B([x * 1.0, -1.08, 0.25], [0.3, 0.06, 1.0], GUNM, { mat: 'metal' });                                              // the step
+      if (!st.gearUp) {
+        B([x * 1.2, -1.05, 0.6], [0.13, 1.0, 0.13], GUNM, { r: [0, 0, x * 0.45], mat: 'metal' });
+        B([x * 1.0, -0.85, 0.9], [0.1, 0.8, 0.1], GUNM, { r: [0.5, 0, x * 0.3], mat: 'metal' });
+        B([x * 1.45, -1.6, 0.6], [0.64, 0.64, 0.28], DARK, { shape: 'cyl', r: [0, Math.PI / 2, 0], mat: 'rubber' });
+      }
+      B([x * 3.2, -0.42, 0.95], [0.1, 0.1, 0.1], x < 0 ? [1, 0.1, 0.05] : [0.1, 1, 0.2], { em: 1, shape: 'sphere' });
+    }
+    if (!st.gearUp) { B([0, -1.12, -4.3], [0.12, 0.9, 0.12], GUNM, { mat: 'metal' }); for (const x of [-0.24, 0.24]) B([x, -1.62, -4.3], [0.48, 0.48, 0.18], DARK, { shape: 'cyl', r: [0, Math.PI / 2, 0], mat: 'rubber' }); }
+    B([0.35, -0.6, -5.55], [0.28, 0.28, 0.28], [0.18, 0.18, 0.2], { shape: 'sphere', mat: 'metal' });                   // the gunner's sight
+    B([-0.4, -0.35, -6.2], [0.05, 0.05, 1.1], STEEL, { shape: 'cyl', mat: 'steel' });                                     // air data boom
+    B([0, 1.55, 9.6], [0.16, 2.1, 1.3], body, { r: [-0.38, 0, 0], shape: 0.05, tex: tx });                              // swept fin
+    B([0, 0.75, 8.5], [2.7, 0.08, 0.75], trim, { shape: 0.03 });                                                         // tailplane
+    B([0, -0.1, 9.3], [0.06, 0.7, 0.06], GUNM, { r: [0.4, 0, 0], mat: 'metal' });                                         // tail bumper
+    tailRotor(-0.32, 1.95, 9.9, 1.05);
+    strobe([0, 1.85, 3.0]);
+    if (paint.stripe) B([0, 0.42, 5.0], [0.75, 0.75, 0.5], paint.stripe, { shape: 0.2, em: glow ? 0.8 : 0 });
+  } else if (kind === 'corsair') {
+    // CORSAIR: a WWII gull-winged fighter: the wing bends down from the body then up again, a huge radial engine and a
+    // four-blade prop, six .50s in the wings, oil-cooler slots in the wing roots, the cockpit far back, a tailhook
+    const tx = camo ? 80 + camo : 65;
+    M('h_corsair'); M('g_corsair_c', GLASS);
+    for (const x of [-1, 1]) {
+      B([x * 0.98, -0.52, -0.9], [2.05, 0.22, 2.3], body, { shape: 0.05, r: [0, 0, -x * 0.24], tex: tx });              // inner wing, bent down
+      B([x * 4.05, -0.47, -1.0], [4.4, 0.18, 1.9], body, { shape: 0.05, r: [0, 0, x * 0.127], tex: tx });               // outer wing, up again
+      B([x * 5.0, -0.36, -0.12], [2.3, 0.08, 0.42], trim, { r: [x * (st.ail || 0) * 0.45, 0, x * 0.127], shape: 0.02 });   // aileron
+      B([x * 0.95, -0.4, -2.04], [1.4, 0.13, 0.05], [0.05, 0.05, 0.06], { r: [0, 0, -x * 0.24] });                     // oil-cooler slot
+      for (let k = 0; k < 3; k++) B([x * (2.6 + k * 0.32), -0.68 + k * 0.04, -2.15], [0.07, 0.07, 0.8], GUNM, { shape: 'cyl', mat: 'metal' });   // six .50s
+      for (const z of [-3.5, -3.15, -2.8]) B([x * 0.7, -0.05, z], [0.13, 0.13, 0.26], GUNM, { shape: 'cyl', mat: 'metal', r: [0, x * 0.6, 0] });   // exhaust stubs
+      if (!st.gearUp) {
+        B([x * 1.95, -1.32, -1.3], [0.15, 1.05, 0.15], GUNM, { mat: 'metal' });
+        B([x * 2.08, -1.15, -1.3], [0.05, 0.75, 0.75], body, { tex: tx });                                              // gear door
+        B([x * 1.95, -1.62, -1.3], [0.64, 0.64, 0.22], DARK, { shape: 'cyl', r: [0, Math.PI / 2, 0], mat: 'rubber' });
+      }
+      B([x * 6.25, -0.2, -1.0], [0.1, 0.1, 0.1], x < 0 ? [1, 0.1, 0.05] : [0.1, 1, 0.2], { em: 1, shape: 'sphere' });
+    }
+    // the radial engine, the spinner and the big prop
+    B([0, 0.1, -4.25], [1.22, 1.22, 0.06], DARK, { shape: 'cyl' });
+    for (let k = 0; k < 9; k++) { const a = k / 9 * 6.28; B([Math.cos(a) * 0.45, 0.1 + Math.sin(a) * 0.45, -4.3], [0.2, 0.2, 0.2], GUNM, { shape: 'cyl', mat: 'metal' }); }
+    B([0, 0.1, -4.55], [0.42, 0.42, 0.5], body, { shape: 'sphere', tex: tx });
+    if ((st.rpm || 0) > 0.3) B([0, 0.1, -4.6], [4.1, 4.1, 0.02], [0.15, 0.15, 0.15], { shape: 'cyl', alpha: 0.12 * st.rpm });
+    for (let k = 0; k < 4; k++) {
+      const a = (st.rotorA || 0) + k * Math.PI / 2;
+      B([-Math.sin(a) * 1.0, 0.1 + Math.cos(a) * 1.0, -4.6], [0.24, 2.0, 0.05], DARK, { r: [0, 0, a], mat: 'metal' });
+      B([-Math.sin(a) * 1.9, 0.1 + Math.cos(a) * 1.9, -4.61], [0.25, 0.22, 0.055], [0.95, 0.8, 0.1], { r: [0, 0, a] });   // yellow tips
+    }
+    // the tail
+    B([0, 0.95, 4.55], [0.1, 1.25, 1.1], body, { r: [-0.15, 0, 0], shape: 0.04, tex: tx });
+    B([0, 0.95, 5.05], [0.06, 1.05, 0.4], trim, { r: [-0.15, (st.rud || 0) * -0.4, 0], shape: 0.02 });
+    B([0, 0.45, 4.5], [3.4, 0.07, 0.9], body, { shape: 0.03, tex: tx });
+    B([0, 0.45, 4.98], [3.2, 0.05, 0.3], trim, { r: [-(st.elev || 0) * 0.45, 0, 0], shape: 0.02 });
+    if (!st.gearUp) { B([0, -0.72, 4.6], [0.08, 0.7, 0.08], GUNM, { r: [0.3, 0, 0], mat: 'metal' }); B([0, -1.05, 4.7], [0.3, 0.3, 0.12], DARK, { shape: 'cyl', r: [0, Math.PI / 2, 0], mat: 'rubber' }); }
+    B([0, -0.25, 4.25], [0.05, 0.05, 1.3], GUNM, { r: [0.35, 0, 0], mat: 'metal' }); B([0, -0.48, 4.85], [0.14, 0.1, 0.12], [0.9, 0.8, 0.1], {});   // the tailhook
+    B([0, 1.08, 5.05], [0.08, 0.08, 0.08], [1, 1, 1], { em: 1, shape: 'sphere' });
+    B([0, 1.1, 0.95], [0.05, 0.5, 0.05], GUNM, { r: [-0.3, 0, 0], mat: 'metal' }); B([0, 1.33, 2.8], [0.02, 0.02, 3.7], GUNM, { r: [-0.08, 0, 0], mat: 'metal' });   // radio mast and wire
+    if (paint.stripe) B([0, 0.3, 2.6], [0.98, 1.14, 0.4], paint.stripe, { shape: 0.3, em: glow ? 0.8 : 0 });
   } else if (kind === 'bronco') {
     // BRONCO: a twin-boom propeller attack plane: a glass-bubble pod for two, the propellers at the front of the booms,
     // a tailplane joining the twin fins, sponsons under the pod for guns and rockets
@@ -1488,6 +1586,8 @@ function hullFor(kind, B, add, st, eq, paint, M) {
     warthog: { dash: [0, 0.35, -4.4, 0.7], pitot: [0.35, -0.2, -6.3], ae: [[0, 0.95, 1.0], [0, -0.85, -1.0]], bc: [[0, 0.88, 2.0], [0, -0.86, 1.0]], in: [0.6, 0.3, -1.5] },
     spectre: { dash: [0, -0.2, -8.2, 2.0], pitot: [0.8, -0.3, -9.0], ae: [[0, 1.75, 3.0], [0, -1.6, -3.0]], bc: [[0, 1.9, 2.5], [0, -1.62, 1.5]], in: [1.0, 1.4, -5.0] },
     lynx: { dash: [0, -0.35, -3.7, 1.3], pitot: [0.3, -0.3, -4.4], ae: [[0, 1.05, 3.0], [0, -1.05, -1.5]], bc: [[0, 1.5, 0.6], [0, -1.05, 0.8]], in: [0.6, 1.2, -0.6] },
+    hind: { dash: [0, 0.35, -4.0, 0.8], pitot: [0.3, -0.25, -6.1], ae: [[0, 1.25, 4.0], [0, -1.1, -1.0]], bc: [[0, 1.75, 3.0], [0, -1.1, 1.4]], in: [0.9, 1.35, -2.2] },
+    corsair: { dash: [0, 0.55, -1.2, 0.6], pitot: [5.2, -0.3, -1.6], ae: [[0, 1.0, 1.6], [0, -0.75, 0.8]], bc: [[0, 1.05, 4.9], [0, -0.75, 0.6]], in: [0.3, 0.7, -0.5] },
     stallion: { dash: [0, -0.35, -4.6, 1.6], pitot: [0.45, -0.4, -5.3], ae: [[0, 1.15, 3.6], [0, -1.1, -2.0]], bc: [[0, 1.6, 2.5], [0, -1.1, 1.5]], in: [0.85, 1.3, -1.0] },
     bronco: { dash: [0, 0.35, -3.0, 0.8], pitot: [0.3, -0.2, -4.3], ae: [[0, 0.95, 0.4], [0, -0.75, -1.0]], bc: [[0, 0.88, 1.0], [0, -0.76, 0.5]], in: [0.5, 0.4, -1.0] },
     pelican: { dash: [0, 0.85, -4.6, 1.5], pitot: [0.6, 0.2, -6.0], ae: [[0, 1.45, 2.0], [0, -1.4, -2.0]], bc: [[0, 1.46, 1.5], [0, -1.3, 1.0]], in: [0.85, 1.2, -2.6] },
@@ -1541,6 +1641,8 @@ const BODIES = {
   spectre: [[0, 0, -7.0, 1.6], [0, 0, -3.5, 1.7], [0, 0, 0, 1.7], [0, 0.1, 3.5, 1.7], [0, 0.8, 7.5, 1.1], [0, 3.0, 9.6, 1.0], [-12, 1.7, -1.0, 0.8], [12, 1.7, -1.0, 0.8], [-6.5, 1.7, -1.0, 0.8], [6.5, 1.7, -1.0, 0.8]],
   mule: [[0, 0, -5.4, 1.5], [0, 0, -2.0, 1.5], [0, 0, 1.4, 1.5], [0, 0.2, 4.8, 1.5], [0, 2.1, 4.8, 1.0]],
   lynx: [[0, 0, -2.6, 1.05], [0, 0, -0.2, 1.1], [0, 0.45, 3.2, 0.5], [0, 0.55, 5.8, 0.42], [0, 1.0, 7.2, 0.55], [0, 1.25, 0.3, 0.7]],
+  hind: [[0, -0.2, -4.6, 0.8], [0, 0, -2.6, 1.05], [0, 0, -0.2, 1.1], [0, 0, 1.6, 1.05], [0, 0.5, 4.6, 0.55], [0, 0.75, 7.4, 0.45], [0, 1.4, 9.6, 0.6], [0, 1.3, 0, 0.9], [-2.4, -0.4, 0.3, 0.5], [2.4, -0.4, 0.3, 0.5]],
+  corsair: [[0, 0.1, -3.2, 0.85], [0, 0.15, -0.8, 0.8], [0, 0.3, 2.2, 0.55], [-3.6, -0.5, -0.9, 0.7], [3.6, -0.5, -0.9, 0.7], [0, 0.6, 4.6, 0.5]],
   stallion: [[0, 0, -3.8, 1.1], [0, 0, -1.0, 1.2], [0, 0, 1.6, 1.2], [0, 0.45, 4.6, 0.55], [0, 0.6, 7.2, 0.45], [0, 1.3, 9.5, 0.6], [0, 1.3, 0, 0.9]],
   bronco: [[0, 0, -3.0, 0.7], [0, 0, -0.6, 0.8], [0, 0, 1.8, 0.6], [-1.9, 0.7, -0.6, 0.5], [1.9, 0.7, -0.6, 0.5], [-1.9, 0.75, 3.0, 0.4], [1.9, 0.75, 3.0, 0.4], [0, 1.45, 6.2, 0.5], [-5.0, 1.1, -0.6, 0.35], [5.0, 1.1, -0.6, 0.35]],
   falcon: [[0, 0, -5.6, 0.6], [0, 0, -3.0, 0.8], [0, 0, -0.2, 0.85], [0, 0, 2.8, 0.8], [0, 0.2, 5.6, 0.7], [0, 1.5, 6.0, 0.5], [-3.4, 0, 1.8, 0.4], [3.4, 0, 1.8, 0.4]],
@@ -1567,6 +1669,8 @@ const SKIDSETS = {
   spectre: [[-1.85, -1.92, -0.6], [1.85, -1.92, 1.2], [-0.2, -1.92, -7.0], [0.2, -1.92, -7.0]],
   mule: [[-1.4, -1.92, -4.3], [1.4, -1.92, -4.3], [-1.4, -1.92, 3.6], [1.4, -1.92, 3.6]],
   lynx: [[-1.1, -1.92, 0.4], [1.1, -1.92, 0.4], [-0.2, -1.92, -3.6], [0.2, -1.92, -3.6]],
+  hind: [[-1.45, -1.92, 0.6], [1.45, -1.92, 0.6], [-0.24, -1.92, -4.3], [0.24, -1.92, -4.3]],
+  corsair: [[-1.95, -1.92, -1.3], [1.95, -1.92, -1.3], [-0.15, -1.17, 4.7], [0.15, -1.17, 4.7]],
   stallion: [[-1.3, -1.92, -3.0], [1.3, -1.92, -3.0], [-0.2, -1.92, 8.4], [0.2, -1.92, 8.4]],
   bronco: [[-1.9, -1.92, 0.3], [1.9, -1.92, 0.3], [-0.2, -1.92, -3.2], [0.2, -1.92, -3.2]],
   falcon: [[-1.0, -1.92, 0.6], [1.0, -1.92, 0.6], [-0.2, -1.92, -4.3], [0.2, -1.92, -4.3]],
@@ -1882,10 +1986,19 @@ export class Chopper {
         v[1] = 0;
       }
     }
+    // standing on something that moves (the train, the ship): it carries you along
+    // (friction pulls your speed towards the deck's, not towards standing still, and you turn with it)
+    const mv = on && on.mover && on.mover.vel ? on.mover.vel : null;
+    if (mv && on.mover.spin) {
+      const da = on.mover.spin * dt, c = on.mover.c, dx = this.pos[0] - c[0], dz = this.pos[2] - c[2], cs = Math.cos(da), sn = Math.sin(da);
+      this.q = qnorm(qmul(qaxis([0, 1, 0], da), this.q));
+      this.pos[0] = c[0] + dx * cs + dz * sn; this.pos[2] = c[2] - dx * sn + dz * cs;      // swing round with it on the bends
+      const vx = v[0] - mv[0], vz = v[2] - mv[2]; v[0] = mv[0] + vx * cs + vz * sn; v[2] = mv[2] - vx * sn + vz * cs;
+    }
+    const fric = (f) => { if (mv) { v[0] = mv[0] + (v[0] - mv[0]) * f; v[2] = mv[2] + (v[2] - mv[2]) * f; } else { v[0] *= f; v[2] *= f; } };
     const rolling = this.stats.plane && (!this.stats.vtol || this.planeMode);
     if (this.contacts && rolling) {
-      const f = Math.exp(-(this.thr <= 0.01 ? 0.9 : 0.04) * dt);
-      v[0] *= f; v[2] *= f;
+      fric(Math.exp(-(this.thr <= 0.01 ? (this.stats.tailhook ? 3.2 : 0.9) : 0.04) * dt));
       // the wheels stop it rocking, but let the nose come up once it's fast enough to rotate
       const vfw = v[0] * this.fwd[0] + v[1] * this.fwd[1] + v[2] * this.fwd[2];
       if (!(this.w[0] > 0 && vfw > (this.stats.stall || 30) * 0.85)) this.w[0] *= Math.exp(-8 * dt);
@@ -1893,13 +2006,12 @@ export class Chopper {
       this.w[2] -= this.rollL * 6 * dt;
       if (this.pitch < -0.05) this.w[0] -= this.pitch * 6 * dt;
     } else if (this.contacts) {
-      const f = Math.exp(-5 * dt);
-      v[0] *= f; v[2] *= f;
+      fric(Math.exp(-(mv ? 12 : 5) * dt));
       this.w[0] *= Math.exp(-8 * dt); this.w[2] *= Math.exp(-8 * dt);
       // settle level on the ground
       this.w[0] -= this.pitch * 6 * dt; this.w[2] -= this.rollL * 6 * dt;
     }
-    this.landed = this.contacts >= 3 && Math.hypot(v[0], v[1], v[2]) < 3 ? on : null;
+    this.landed = this.contacts >= (mv ? 2 : 3) && Math.hypot(v[0] - (mv ? mv[0] : 0), v[1], v[2] - (mv ? mv[2] : 0)) < 3 ? on : null;
     // the body: push out of buildings, and hurt
     for (const [x, y, z, r] of BODIES[MODEL(this.stats.kind)] || BODIES.warhorse) {
       const p = this.toWorld([x, y, z]);

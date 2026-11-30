@@ -2,7 +2,7 @@
 // as you play (rescues, crates, masts, the fort...), and pays out when it's done. After the last one it's free flight.
 // The big story jobs (the masts, the fort, St Mary's, the siege, the great horde) are made here when their chapter
 // comes round, and live in the director's list with everything else.
-import { MastEv, FortEv, Evac, Siege, GreatHorde, CountdownEv, PiperEv, SearchEv, VipEv, Outbreak, Convoy, convoyPath } from './events.js';
+import { MastEv, FortEv, Evac, Siege, GreatHorde, CountdownEv, PiperEv, SearchEv, VipEv, ShipRescue, TrainEv, Outbreak, Convoy, convoyPath } from './events.js';
 
 export const CHAPTERS = [
   { n: 'FIRST LIGHT', reward: 600,
@@ -44,7 +44,7 @@ export const CHAPTERS = [
     goals: [{ k: 'piper', n: 1, t: 'LEAD THE HORDE INTO THE ARTILLERY ZONE' }] },
 ];
 export const ENDING = "Direct hit... the whole horde, gone in one go. The army says they have never seen anything like it. The roads are open, the towns are filling up again, and the radio is full of people laughing. The dead don't own this country any more. We do. Thank you, pilot. Keep flying.";
-const OPNAME = { countdown: 'COUNTDOWN', piper: 'THE PIED PIPER', great: 'THE GREAT HORDE', evac: "ST MARY'S EVACUATION", purge: 'PURGE', sar: 'SEARCH AND RESCUE', escort: 'CONVOY ESCORT', vip: 'VIP EXTRACTION' };
+const OPNAME = { countdown: 'COUNTDOWN', piper: 'THE PIED PIPER', great: 'THE GREAT HORDE', evac: "ST MARY'S EVACUATION", purge: 'PURGE', sar: 'SEARCH AND RESCUE', escort: 'CONVOY ESCORT', vip: 'VIP EXTRACTION', train: 'THE LAST TRAIN', ship: 'ABANDON SHIP' };
 const ENDING1 = "That's it. They're broken. The Spire's safe, Fort Calder's running, and the radio hasn't stopped: people coming in from everywhere. You did that. There are always more of them out there, though. Keep flying.";
 
 export class Story {
@@ -124,7 +124,7 @@ export class Story {
     this.opT = (this.opT ?? 40) - dt;
     if (this.opT > 0) return;
     this.opT = 75;
-    const o = this.ops, lvl = o.lvl, kinds = ['countdown', 'piper', 'great', 'evac', 'purge', 'sar', 'escort', 'vip'].filter((k) => k !== this.lastOp && (k !== 'evac' || game.map.hospital));
+    const o = this.ops, lvl = o.lvl, kinds = ['countdown', 'piper', 'great', 'evac', 'purge', 'sar', 'escort', 'vip', 'train', 'ship'].filter((k) => k !== this.lastOp && (k !== 'evac' || game.map.hospital) && (k !== 'train' || (game.train && !game.train.down && !D.list.some((q) => q.kind === 'train'))) && (k !== 'ship' || (game.ship && !D.list.some((q) => q.ship))));
     const k = force || kinds[Math.floor(Math.random() * kinds.length)];
     let e = null;
     if (k === 'countdown') e = CountdownEv.make(game, lvl);
@@ -139,6 +139,8 @@ export class Story {
       const path = convoyPath(game.map, game.heli.pos, 2500, 900 + 150 * lvl);
       if (path) { e = new Convoy(path); e.hitKey = 'escort'; e.story = true; e.hp = e.max = Math.max(600, 1200 - lvl * 100); }
     } else if (k === 'vip') e = VipEv.make(game, lvl);
+    else if (k === 'train') e = new TrainEv(game, game.train, lvl + 1);
+    else if (k === 'ship') { e = new ShipRescue(game.ship); e.roof.count = e.roof.start = Math.min(40, 16 + 4 * lvl); }
     if (!e) return;
     e.op = k; e.opLvl = lvl; this.lastOp = k; D.list.push(e);
     const say = {
@@ -149,6 +151,8 @@ export class Story {
       purge: 'A whole town has turned. The army wants it clean. Get over there and kill nine in ten of them before the clock runs out. The clock only runs while you are there.',
       sar: 'A group of survivors went quiet. All we know is roughly where. Fly low over the search area and look for their flare.',
       escort: 'Survivors are driving out in trucks, a long way. The dead will come at them from both sides of the road. Stay over them.',
+      train: 'The last train out is full of survivors and the line is crawling with the dead. Keep the track clear and knock them off the roofs till it gets to the station.',
+      ship: 'The cruise liner in the river is calling again. A big crowd on the helipad at the back and the dead coming up from below. The deck is rocking, so land gently.',
       vip: 'Somebody the army really needs is stuck on a roof, alone, and the dead know it. Grab them, then get them to any base.',
     }[k];
     game.banner(`SPECIAL OP ${o.n + 1} · THREAT LEVEL ${lvl}`, OPNAME[k], 'r', 4);

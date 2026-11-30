@@ -21,6 +21,7 @@ import { mountAt, AIRFRAMES, Chopper, chopperParts, setHullGeometries, qrot, qma
 import { Career, RANKS, MEDALS, rankOf } from './career.js';
 import { Ground, VEH, VEH_IDS, vehParts, canSling } from './ground.js';
 import { IronsideEv } from './events.js';
+import { Train, Ship } from './transport.js';
 import { MODEL, SLOTS, SLOT, PAINTS, PAINT, HELIS, HELI_IDS, capEq, slotFits, loadSave, saveSave, statsFor, bars, CAMOS, CAMO, NOSEART, TAILART, TIPS, TRIMS, TINTS, BASE, BEDS, baseCut } from './data.js';
 import { Story, CHAPTERS } from './story.js';
 import { Music } from './music.js';
@@ -104,14 +105,14 @@ const gunsFor = (S) => {
   ];
 };
 // where the pilot's eyes are in each aircraft (for the cockpit camera)
-const SEATS = { fortress: [0.5, 1.75, -5.8], gyro: [0, 0.6, -1.1], biplane: [0, 0.95, 0.2], zeppelin: [0.5, 0.65, -2.7], pelican: [0.42, 1.3, -3.7], mosquito: [0, 0.45, -2.6], warhorse: [0.3, 0.25, -2.6], hornet: [0, 0.15, -0.9], reaper: [0, 0.65, -3.0], kestrel: [0.42, 0.45, -3.2], viper: [0, 0.75, -2.6], huey: [0.4, 0.35, -2.4], seaking: [0.42, 0.45, -3.9], osprey: [0.42, 0.45, -4.8], harrier: [0, 0.95, -3.3], alligator: [0, 0.65, -2.9], warthog: [0, 1.0, -3.5], spectre: [0.5, 0.5, -7.2], mule: [0.5, 0.45, -6.0], lynx: [0.4, 0.35, -3.1], stallion: [0.42, 0.4, -4.2], bronco: [0, 0.85, -2.6], falcon: [0, 0.95, -3.6] };
+const SEATS = { hind: [0, 0.85, -3.25], corsair: [0, 0.85, -0.6], fortress: [0.5, 1.75, -5.8], gyro: [0, 0.6, -1.1], biplane: [0, 0.95, 0.2], zeppelin: [0.5, 0.65, -2.7], pelican: [0.42, 1.3, -3.7], mosquito: [0, 0.45, -2.6], warhorse: [0.3, 0.25, -2.6], hornet: [0, 0.15, -0.9], reaper: [0, 0.65, -3.0], kestrel: [0.42, 0.45, -3.2], viper: [0, 0.75, -2.6], huey: [0.4, 0.35, -2.4], seaking: [0.42, 0.45, -3.9], osprey: [0.42, 0.45, -4.8], harrier: [0, 0.95, -3.3], alligator: [0, 0.65, -2.9], warthog: [0, 1.0, -3.5], spectre: [0.5, 0.5, -7.2], mule: [0.5, 0.45, -6.0], lynx: [0.4, 0.35, -3.1], stallion: [0.42, 0.4, -4.2], bronco: [0, 0.85, -2.6], falcon: [0, 0.95, -3.6] };
 const seatFor = (id) => SEATS[MODEL(id)] || SEATS.warhorse;
 // which tab of the hangar each upgrade is on
 const TABS = {
-  weapons: ['gun', 'barrel', 'turret', 'airburst', 'mines', 'rockets', 'salvo', 'warhead', 'flechette', 'rkx', 'loader', 'bombs', 'jdam', 'bfuze', 'pods', 'sniper', 'racks', 'hardpoints', 'door', 'belts', 'ammo', 'cooling', 'sight', 'tpod', 'gsgat', 'gsbof', 'gshow', 'gsmag', 'gssens', 'gsauto'],
+  weapons: ['gun', 'barrel', 'turret', 'airburst', 'mines', 'ball', 'arty', 'cas', 'rockets', 'salvo', 'warhead', 'flechette', 'rkx', 'loader', 'bombs', 'jdam', 'bfuze', 'pods', 'sniper', 'racks', 'hardpoints', 'door', 'belts', 'ammo', 'cooling', 'sight', 'tpod', 'gsgat', 'gsbof', 'gshow', 'gsmag', 'gssens', 'gsauto'],
   armour: ['armor', 'frame', 'spall', 'glass', 'crash', 'repair', 'suppress', 'quiet', 'skids', 'flares'],
   flight: ['engine', 'rotor', 'tailr', 'fairing', 'strip', 'gyro', 'fuel', 'bladder', 'hover', 'flaps', 'airbrake', 'reheat', 'gear', 'radio'],
-  kit: ['cabin', 'pad', 'winch', 'medbay', 'drops', 'nets', 'scav', 'flir', 'light', 'nvg'],
+  kit: ['cabin', 'pad', 'winch', 'medbay', 'drops', 'wire', 'wash', 'nets', 'scav', 'flir', 'light', 'nvg'],
   looks: [],
 };
 const TABNAME = { weapons: '🔫 GUNS', armour: '🛡 ARMOUR', flight: '✈ FLIGHT', kit: '⛑ CREW', looks: '🎨 LOOKS' };
@@ -158,6 +159,9 @@ export class HeliGame {
     { const C = this.map.city, e = [C.x, C.y + 150, C.z]; this.terrain.stream(this.r, e, 2900, 99999); this.forest.stream(this.r, e, 99999); }
     this.raid = null;
     this.world = this.map.world;
+    this.train = this.map.railway ? new Train(this.map.railway) : null;
+    this.ship = this.map.ship ? new Ship(this.map.ship) : null;
+    this.world.movers = [...(this.ship ? this.ship.decks() : []), ...(this.train ? this.train.decks() : [])];
     this.fobs = this.map.fobs;
     this.fx = new Effects(this.world); this.fx.max = 1400;
     this.horde = new Horde(this.world, this.fx);
@@ -285,8 +289,187 @@ export class HeliGame {
     (this.mines = this.mines || []).push({ pos: H.toWorld([0, -1.6, 0.5]), vel: [H.vel[0] * 0.6, H.vel[1] - 2, H.vel[2] * 0.6], arm: 1.2, t: 0, lvl: S.mineLvl });
     this.snd.bolt?.(); this.feed(`MINE AWAY · ${this.minesLeft} LEFT`, 'y');
   }
+  // ---- 7: FIRE SUPPORT. Mortar bombs (or artillery shells) land round where your gun sight points, a few seconds later.
+  callArty() {
+    const S = this.S, H = this.heli;
+    if (!S.arty) { this.feed('NO FIRE SUPPORT · BUY IT IN THE HANGAR (WEAPONS)', 'y'); return; }
+    if ((this.artyCd || 0) > 0) { this.feed(`FIRE SUPPORT RELOADING · ${Math.ceil(this.artyCd)}s`, 'y'); return; }
+    const a = this.aimPoint(), p = a && a.p ? a.p : [H.pos[0], this.groundAt(H.pos[0], H.pos[2]), H.pos[2]];
+    const big = S.arty >= 2, n = big ? 10 : 6, spread = big ? 26 : 16;
+    this.artyCd = big ? 45 : 60;
+    this.arty = this.arty || [];
+    for (let i = 0; i < n; i++) {
+      const a2 = Math.random() * 6.28, r = Math.sqrt(Math.random()) * spread, x = p[0] + Math.cos(a2) * r, z = p[2] + Math.sin(a2) * r;
+      this.arty.push({ x, z, t: 3 + i * (big ? 0.28 : 0.4) + Math.random() * 0.3, big, whistle: false });
+    }
+    this.artyMark = { x: p[0], z: p[2], t: 3 + n * 0.4 + 1 };
+    this.feed(big ? 'BATTERY: SHOT OUT · TEN ROUNDS · STAND CLEAR' : 'MORTARS: ON THE WAY · SIX BOMBS', 'r');
+    this.snd.click?.(900, 0.3);
+  }
+  // ---- 8: AIR SUPPORT. A jet strafes a line straight ahead of your nose.
+  callCas() {
+    const S = this.S, H = this.heli;
+    if (!S.cas) { this.feed('NO AIR SUPPORT · BUY IT IN THE HANGAR (WEAPONS)', 'y'); return; }
+    if ((this.casCd || 0) > 0) { this.feed(`AIR SUPPORT REARMING · ${Math.ceil(this.casCd)}s`, 'y'); return; }
+    const f = H.fwd, l = Math.hypot(f[0], f[2]) || 1, d = [-f[0] / l, 0, -f[2] / l];   // (the nose points down -fwd's way? use the camera heading)
+    const hd = this.heli.heading, dir = [-Math.sin(hd), 0, -Math.cos(hd)];
+    const a = this.aimPoint(), s0 = a && a.p && Math.hypot(a.p[0] - H.pos[0], a.p[2] - H.pos[2]) < 400 ? a.p : [H.pos[0] + dir[0] * 40, 0, H.pos[2] + dir[2] * 40];
+    this.casCd = S.cas >= 2 ? 70 : 90;
+    this.jets = this.jets || [];
+    for (let k = 0; k < (S.cas >= 2 ? 2 : 1); k++) this.jets.push({ t: -k * 3.5, dir, s0: [s0[0], s0[2]], len: 200, fired: 0, bomb: k === 1, gunT: 0 });
+    this.feed(S.cas >= 2 ? 'TWO JETS INBOUND · GUN RUN STRAIGHT AHEAD OF YOU' : 'JET INBOUND · GUN RUN STRAIGHT AHEAD OF YOU', 'r');
+    this.snd.click?.(900, 0.3);
+    void d;
+  }
+  // ---- 9: RAZOR WIRE. A coil dropped under you: they crawl through it and get cut up.
+  dropWire() {
+    const S = this.S, H = this.heli;
+    if (!S.wire) { this.feed('NO RAZOR WIRE · BUY IT IN THE HANGAR (KIT)', 'y'); return; }
+    if (!(this.wireLeft > 0)) { this.feed('NO WIRE LEFT · REARM AT A BASE', 'y'); return; }
+    if ((this.agl ?? 99) > 40) { this.feed('COME DOWN UNDER 40 M TO DROP THE WIRE', 'y'); return; }
+    const x = H.pos[0], z = H.pos[2], y = this.groundAt(x, z);
+    if (y < WATER + 0.3) { this.feed('NOT INTO THE WATER', 'y'); return; }
+    this.wireLeft--;
+    (this.wires = this.wires || []).push({ x, z, y, r: S.wireLvl >= 2 ? 11 : 8, lvl: S.wireLvl, t: 120, yaw: this.heli.heading, tick: 0, fall: 1.2 });
+    this.feed(`WIRE DOWN · ${this.wireLeft} LEFT`, 'y'); this.snd.slam?.(0.25);
+  }
+  // ---- 0: the WRECKING BALL, down and up
+  toggleBall() {
+    const S = this.S, H = this.heli;
+    if (!S.ball) { this.feed('NO WRECKING BALL · BUY IT IN THE HANGAR (WEAPONS)', 'y'); return; }
+    if (this.ball) { this.ball.up = true; this.feed('WINDING THE BALL IN', 'y'); return; }
+    if (this.ground && this.ground.sling) { this.feed('THE HOOK IS BUSY WITH A VEHICLE', 'y'); return; }
+    const a = H.toWorld([0, -1.9, 0.3]);
+    this.ball = { p: [a[0], a[1] - 1, a[2]], v: H.vel.slice(), L: 0.5, Lmax: S.ball >= 2 ? 18 : 14, r: S.ball >= 2 ? 1.25 : 0.9, m: S.ball >= 2 ? 0.2 : 0.08, up: false };
+    this.feed('WRECKING BALL DOWN · SWING IT THROUGH THEM · 0 TO WIND IT IN', 'g'); this.snd.grappleRelease?.();
+  }
+  supportTick(dt) {
+    const S = this.S, H = this.heli, Hd = this.horde;
+    this.artyCd = Math.max(0, (this.artyCd || 0) - dt); this.casCd = Math.max(0, (this.casCd || 0) - dt);
+    // shells landing
+    if (this.arty && this.arty.length) {
+      for (const a of this.arty) {
+        a.t -= dt;
+        if (!a.whistle && a.t < 1.1) { a.whistle = true; this.snd.tone?.(1400, 500, 1.0, 0.05, 'sine'); }
+        if (a.t <= 0) {
+          a.done = true;
+          const p = [a.x, this.groundAt(a.x, a.z) + 0.5, a.z];
+          this.blastAll(p, a.big ? 11 : 7, a.big ? 900 : 600, a.big ? 22 : 15, 'arty'); this.boom(p, a.big ? 2.2 : 1.4);
+          const d = Math.hypot(p[0] - H.pos[0], p[2] - H.pos[2]); this.snd.boom?.(Math.max(0.05, 0.6 * (1 - d / 600)));
+          if (d < (a.big ? 14 : 9) && H.pos[1] - p[1] < 10 && !H.dead) this.hurt(a.big ? 60 : 30, p);
+        }
+      }
+      this.arty = this.arty.filter((a) => !a.done);
+    }
+    if (this.artyMark && (this.artyMark.t -= dt) <= 0) this.artyMark = null;
+    // jets
+    if (this.jets && this.jets.length) {
+      for (const j of this.jets) {
+        j.t += dt;
+        // where it is: comes in from 900 m behind the start of the line at 110 m/s, low, and pulls up after
+        const along = -900 + j.t * 110, gy = this.groundAt(j.s0[0] + j.dir[0] * Math.max(0, Math.min(j.len, along)), j.s0[1] + j.dir[2] * Math.max(0, Math.min(j.len, along)));
+        const alt = along < -350 ? 90 : along < j.len ? 45 + Math.max(0, -along) * 0.12 : 45 + (along - j.len) * 0.6;
+        j.pos = [j.s0[0] + j.dir[0] * along, gy + alt, j.s0[1] + j.dir[2] * along];
+        if (j.t > 0 && !j.loud && along > -500) { j.loud = true; this.snd.tone?.(300, 120, 2.5, 0.12, 'sawtooth'); }
+        // the gun: walk the shells up the line, starting a bit before the jet gets there
+        if (j.t > 0 && along > -260 && j.fired < j.len) {
+          j.gunT -= dt;
+          while (j.gunT <= 0 && j.fired < j.len) {
+            j.gunT += 0.03; j.fired += 6;
+            const px = j.s0[0] + j.dir[0] * j.fired + (Math.random() - 0.5) * 5, pz = j.s0[1] + j.dir[2] * j.fired + (Math.random() - 0.5) * 5, py = this.groundAt(px, pz) + 0.3;
+            const d = [px - j.pos[0], py - j.pos[1], pz - j.pos[2]], L = Math.hypot(...d);
+            if (Math.random() < 0.5) this.tracer(j.pos, d.map((c) => c / L), L, -1);
+            this.blastAll([px, py, pz], 4, 260, 6, 'cas');
+            if (Math.random() < 0.35) this.boom([px, py, pz], 0.45);
+          }
+          if (this.t - (this.brrtT || 0) > 0.12) { this.brrtT = this.t; this.snd.burst?.(0.12, 260, 0.45, 'lowpass', 0.6); }
+        }
+        if (j.bomb && !j.dropped && along > j.len - 10) {
+          j.dropped = true;
+          for (let k = 0; k < 6; k++) { const px = j.s0[0] + j.dir[0] * (j.len + 10 + k * 7) + (Math.random() - 0.5) * 14, pz = j.s0[1] + j.dir[2] * (j.len + 10 + k * 7) + (Math.random() - 0.5) * 14; (this.arty = this.arty || []).push({ x: px, z: pz, t: 1.2 + k * 0.12, big: false, whistle: true }); }
+        }
+        if (along > j.len + 700) j.done = true;
+      }
+      this.jets = this.jets.filter((j) => !j.done);
+    }
+    // the wire: slows and cuts whatever walks through it
+    if (this.wires && this.wires.length) {
+      for (const w of this.wires) {
+        w.t -= dt; if (w.fall > 0) { w.fall -= dt; continue; }
+        w.tick -= dt; if (w.tick > 0) continue; w.tick = 0.2;
+        for (const z of Hd.list) {
+          if (!z.alive || z.st !== 'walk' || Math.abs(z.x - w.x) > w.r || Math.abs(z.z - w.z) > w.r || Math.hypot(z.x - w.x, z.z - w.z) > w.r) continue;
+          z.stun = Math.max(z.stun || 0, w.lvl >= 2 ? 0.18 : 0.15);
+          Hd.damage(z, w.lvl >= 2 ? 7 : 4, [0, 0.2, 0], 'wire');
+        }
+      }
+      this.wires = this.wires.filter((w) => w.t > 0);
+    }
+    // the wrecking ball: a weight on a rope
+    const B = this.ball;
+    if (B) {
+      const a = H.toWorld([0, -1.9, 0.3]);
+      B.L = B.up ? B.L - dt * 6 : Math.min(B.Lmax, B.L + dt * 8);
+      if (B.up && B.L <= 0.6) { this.ball = null; this.feed('BALL WOUND IN', 'y'); }
+      else {
+        const p = B.p, v = B.v;
+        v[1] -= 9.8 * dt;
+        const dr = Math.exp(-0.25 * dt); v[0] *= dr; v[1] *= dr; v[2] *= dr;
+        const old = p.slice();
+        for (let i = 0; i < 3; i++) p[i] += v[i] * dt;
+        // the rope: never longer than it is; whatever pulls it straight tugs the aircraft
+        let d = [p[0] - a[0], p[1] - a[1], p[2] - a[2]], L = Math.hypot(...d);
+        if (L > B.L) {
+          const n = d.map((c) => c / L);
+          for (let i = 0; i < 3; i++) p[i] = a[i] + n[i] * B.L;
+          const rv = [v[0] - H.vel[0], v[1] - H.vel[1], v[2] - H.vel[2]], out = rv[0] * n[0] + rv[1] * n[1] + rv[2] * n[2];
+          if (out > 0) { for (let i = 0; i < 3; i++) { v[i] -= n[i] * out; H.vel[i] += n[i] * out * B.m; } }
+        }
+        // the ground and the buildings
+        const gy = this.groundAt(p[0], p[2]);
+        if (p[1] < gy + B.r) { p[1] = gy + B.r; if (v[1] < 0) v[1] *= -0.2; const f = Math.exp(-2.5 * dt); v[0] *= f; v[2] *= f; }
+        if (this.world.firstOverlap([p[0] - B.r * 0.7, p[1] - B.r * 0.7, p[2] - B.r * 0.7], [p[0] + B.r * 0.7, p[1] + B.r * 0.7, p[2] + B.r * 0.7]) && p[1] > gy + B.r + 0.2) {
+          const sp = Math.hypot(...v); p[0] = old[0]; p[1] = old[1]; p[2] = old[2]; v[0] *= -0.35; v[1] *= -0.35; v[2] *= -0.35;
+          if (sp > 6) { this.fx.sparks(p, 10, [0.8, 0.8, 0.8], 6, 0.4, 0.1, 2); this.snd.slam?.(Math.min(0.5, sp * 0.03)); }
+        }
+        // hitting the dead
+        const sp = Math.hypot(v[0] - 0, v[1], v[2]);
+        if (sp > 2.5) {
+          const R2 = (B.r + 0.8) ** 2, big = S.ball >= 2;
+          let n = 0;
+          for (const z of Hd.list) {
+            if (!z.alive) continue;
+            const dx = z.x - p[0], dz = z.z - p[2], dy = z.y + 0.9 - p[1];
+            if (dx * dx + dz * dz > R2 * (big ? 1.6 : 1) || Math.abs(dy) > B.r + 1.2) continue;
+            if (z.ballT && this.t - z.ballT < 0.4) continue;
+            z.ballT = this.t; n++;
+            if (z.st === 'pile' || z.st === 'grab') { Hd.leavePile?.(z); z.st = 'fall'; z.pile = null; z.vel = [v[0] * 0.5, 3, v[2] * 0.5]; }
+            Hd.damage(z, sp * (big ? 45 : 28), [v[0] * 0.6, 3 + sp * 0.15, v[2] * 0.6], 'ball');
+          }
+          if (n && this.t - (this.ballThud || 0) > 0.15) { this.ballThud = this.t; this.snd.slam?.(Math.min(0.5, 0.1 + n * 0.05)); }
+        }
+      }
+    }
+    // rotor wash: hover low and the dead under you are blown off their feet
+    if (S.wash && !S.plane && !H.dead && (this.agl ?? 99) < (S.wash >= 2 ? 14 : 10)) {
+      this.washT = (this.washT || 0) - dt;
+      if (this.washT <= 0) {
+        this.washT = 0.3;
+        const R = S.wash >= 2 ? 14 : 8, gy = this.groundAt(H.pos[0], H.pos[2]);
+        for (const z of Hd.list) {
+          if (!z.alive) continue;
+          const dx = z.x - H.pos[0], dz = z.z - H.pos[2], d = Math.hypot(dx, dz);
+          if (d > R) continue;
+          if (z.st === 'walk') { z.stun = Math.max(z.stun || 0, 0.5); z.x += (dx / (d || 1)) * 0.6; z.z += (dz / (d || 1)) * 0.6; }
+          else if (z.st === 'pile' && S.wash >= 2 && Math.random() < 0.35) { Hd.leavePile?.(z); z.st = 'fall'; z.pile = null; z.vel = [(dx / (d || 1)) * 6, 2, (dz / (d || 1)) * 6]; }
+        }
+        if (Math.random() < 0.5) this.blasts.push({ pos: [H.pos[0], gy + 0.3, H.pos[2]], t: 0, size: R / 5, ring: true, col: [0.75, 0.68, 0.5] });
+      }
+    }
+  }
   weaponsTick(dt) {
     const S = this.S, H = this.heli;
+    this.supportTick(dt);
     // mines: fall, settle, arm, wait
     if (this.mines) for (let i = this.mines.length - 1; i >= 0; i--) {
       const m = this.mines[i], g = this.groundAt(m.pos[0], m.pos[2]);
@@ -822,8 +1005,18 @@ export class HeliGame {
     return !!(C && this.session && this.run && [...C.friends.values()].some((f) => f.pilot));
   }
   // the world without you in it: zombies, jobs, dustoffs, day and night, the weather, your friends' shots
+  // the train and the ship (the host runs the train; friends get told where it is)
+  moversTick(dt) {
+    if (!dt) return;
+    if (this.ship) this.ship.tick(dt);
+    if (!this.train) return;
+    const cl = this.client;
+    if (cl) { this.train.tick(dt, null); const tr = cl.hs && cl.hs.tr; if (tr && tr !== this.trSeen) { this.trSeen = tr; this.train.sync(tr); } }
+    else this.train.tick(dt, this);
+  }
   worldTick(dt) {
     this.run.t += dt;
+    this.moversTick(dt);
     this.updateShots(dt);
     this.dayTick(dt);
     this.ambientSpawns(dt);
@@ -882,7 +1075,7 @@ export class HeliGame {
     }
     this.hp = S.hp; this.fuel = Math.max(this.fuel ?? S.fuel, S.fuel);
     this.heat = 0; this.overT = 0; this.gunT = 0; this.spinV = 0; this.flashT = 0;
-    this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.rocketT = 0; this.rocketRegen = 0; this.rocketSide = 0;
+    this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.wireLeft = S.wire || 0; this.rocketT = 0; this.rocketRegen = 0; this.rocketSide = 0;
     this.gunCam = false; this.canvas.style.filter = ''; if (this.horde) this.horde.ir = false; this.gsRearm();
     this.bombs = S.bombs; this.bombT = 0;
     this.siren = 0; this.raid = this.raid || null;
@@ -968,6 +1161,7 @@ export class HeliGame {
     else if (this.mode === 'fly' || this.mode === 'pause' || this.mode === 'down') this.flyFrame(this.mode === 'pause' && !this.coop ? 0 : dt);
     else if (this.mode === 'gunner' || this.mode === 'gpause') this.gunnerFrame(dt);
     else if (this.mode === 'wing' || this.mode === 'wpause') this.wingFrame(dt);
+    if (this.mode === 'wing' || this.mode === 'gunner') this.moversTick(dt);
     else if (this.mode === 'joining') {
       const C = this.map.city, a = this.t * 0.05, eye = [C.x + Math.sin(a) * 330, C.y + 140, C.z + Math.cos(a) * 330];
       const v = [C.x - eye[0], C.y + 40 - eye[1], C.z - eye[2]], l = Math.hypot(...v);
@@ -1025,6 +1219,7 @@ export class HeliGame {
       this.dayTick(dt);
       this.gadgets(dt);
       this.ambientSpawns(dt);
+      this.moversTick(dt);
       this.director.update(dt, this);
       if (this.story) this.story.update(dt, this);
       this.dustoffTick(dt);
@@ -1323,6 +1518,10 @@ export class HeliGame {
     if (this.hit('KeyL') && this.S.light) { this.lightMode = this.lightMode === 'on' ? 'off' : this.lightMode === 'off' ? 'auto' : 'on'; this.feed(`SEARCHLIGHT: ${this.lightMode.toUpperCase()}`, 'y'); }
     if (this.hit('KeyB')) this.dropSupplies();
     if (this.hit('KeyN')) this.dropMine();
+    if (this.hit('Digit7')) this.callArty();
+    if (this.hit('Digit8')) this.callCas();
+    if (this.hit('Digit9')) this.dropWire();
+    if (this.hit('Digit0')) this.toggleBall();
     if (this.hit('KeyJ')) this.ground.vehicleKey();
     if (!this.raid && this.hit('KeyU')) this.ground.teamKey();
     if (!this.raid && !this.panel) { if (this.hit('Digit4')) this.ground.orderKey('follow'); if (this.hit('Digit5')) this.ground.orderKey('hold'); if (this.hit('Digit6')) this.ground.orderKey('charge'); }
@@ -1989,7 +2188,9 @@ export class HeliGame {
   // ---------------------------------------------------------------- landing: what you can do where you are
   landing(dt) {
     const H = this.heli, S = this.S;
-    const ok = !H.dead && this.mode === 'fly', spd = Math.hypot(...H.vel);
+    // (speed over the deck you're on or over, if it moves: the train)
+    const dk = this.world.movers.find((m) => m.topAt(H.pos[0], H.pos[2]) != null && m.vel), dv = dk ? dk.vel : [0, 0, 0];
+    const ok = !H.dead && this.mode === 'fly', spd = Math.hypot(H.vel[0] - dv[0], H.vel[1], H.vel[2] - dv[2]);
     const settled = ok && H.contacts >= 2 && spd < 3.5;
     // forgiving: anywhere over (or just next to) the roof / pad, low and slow, counts. You don't even have to touch down.
     const near = (b, up) => {
@@ -2016,7 +2217,7 @@ export class HeliGame {
       if (!f.fuelOnly) {
         acts.push(['Digit2', '2', this.hp >= S.hp ? 'NO DAMAGE' : this.svc === 'fix' ? `REPAIRING ${pct(this.hp / S.hp)}` : `REPAIR (${pct(this.hp / S.hp)})`, () => { this.svc = 'fix'; this.snd.click?.(1800, 0.3); }, this.hp >= S.hp]);
         const full = this.rockets >= S.rockets && this.bombs >= S.bombs && this.heat <= 0 && this.beaconsLeft >= S.beacons && this.flaresLeft >= S.flares && this.gsFull();
-        acts.push(['Digit3', '3', full ? 'ARMED' : 'REARM', () => { this.gsRearm(); this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.bombs = S.bombs; this.beaconsLeft = S.beacons; this.flaresLeft = S.flares; this.heat = 0; this.overT = 0; this.snd.magIn?.(); setTimeout(() => this.snd.bolt?.(), 200); this.feed('REARMED', 'g'); }, full]);
+        acts.push(['Digit3', '3', full ? 'ARMED' : 'REARM', () => { this.gsRearm(); this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.wireLeft = S.wire || 0; this.bombs = S.bombs; this.beaconsLeft = S.beacons; this.flaresLeft = S.flares; this.heat = 0; this.overT = 0; this.snd.magIn?.(); setTimeout(() => this.snd.bolt?.(), 200); this.feed('REARMED', 'g'); }, full]);
         acts.push(['KeyH', 'H', 'HANGAR', () => { this.session.fob = f; this.toHangar(); }, true]);
         acts.push(['KeyT', 'T', 'TEAM', () => this.openTeam(), true]);
       }
@@ -2414,6 +2615,7 @@ export class HeliGame {
       } else if (ev.type === 'hitTeam') { this.hurtTeam(ev.z.type === 'runner' ? 8 : 6); }
       else if (ev.type === 'hitTarget' && this.raid && ev.tgt === this.raid.doorT) { if (this.raid.phase === 'waiting' && this.raid.meet === 'street') this.hurtTeam(6); }
       else if (ev.type === 'hitTarget' && ev.tgt.unit) this.ground.hurt(ev.tgt.unit, ev.dmg);
+      else if (ev.type === 'hitTarget' && ev.tgt.train) { if (this.train) this.train.board(ev.z, ev.tgt.train); }
       else if (ev.type === 'hitTarget') {
         const e = this.director.list.find((x) => (x.trucks && x.trucks.includes(ev.tgt)) || x.tgt === ev.tgt);
         if (e && e.hitTarget) e.hitTarget(ev.tgt, ev.dmg, this);
@@ -2784,7 +2986,7 @@ export class HeliGame {
     const panel = this.$('panel'), s = this.save; s.keys = s.keys || {};
     this.panel = 'keys'; if (this.locked) this.unlockSoft();
     const ACTIONS = [['KeyW', 'CLIMB / THROTTLE UP'], ['KeyS', 'DESCEND / THROTTLE DOWN'], ['KeyA', 'TURN LEFT'], ['KeyD', 'TURN RIGHT'], ['ShiftLeft', 'BOOST'], ['Space', 'DROP BOMB'], ['KeyE', 'PICK UP / WINCH'],
-      ['KeyR', 'RELOAD / REARM'], ['KeyB', 'DROP SUPPLIES'], ['KeyN', 'DROP MINE'], ['KeyG', 'GUNSHIP MODE'], ['KeyV', 'HOVER / PLANE MODE'], ['KeyC', 'CAMERA'], ['KeyF', 'SEARCHLIGHT'], ['KeyH', 'HOVER HOLD'], ['KeyM', 'MAP'], ['KeyT', 'TEAM'], ['KeyJ', 'DROP / HOOK VEHICLE'], ['KeyU', 'DROP / PICK UP TEAM'], ['Digit4', 'ORDER: FOLLOW ME'], ['Digit5', 'ORDER: HOLD HERE'], ['Digit6', 'ORDER: CHARGE']];
+      ['KeyR', 'RELOAD / REARM'], ['KeyB', 'DROP SUPPLIES'], ['KeyN', 'DROP MINE'], ['Digit7', 'FIRE SUPPORT'], ['Digit8', 'AIR SUPPORT'], ['Digit9', 'DROP RAZOR WIRE'], ['Digit0', 'WRECKING BALL'], ['KeyG', 'GUNSHIP MODE'], ['KeyV', 'HOVER / PLANE MODE'], ['KeyC', 'CAMERA'], ['KeyF', 'SEARCHLIGHT'], ['KeyH', 'HOVER HOLD'], ['KeyM', 'MAP'], ['KeyT', 'TEAM'], ['KeyJ', 'DROP / HOOK VEHICLE'], ['KeyU', 'DROP / PICK UP TEAM'], ['Digit4', 'ORDER: FOLLOW ME'], ['Digit5', 'ORDER: HOLD HERE'], ['Digit6', 'ORDER: CHARGE']];
     const nice = (c) => (c || '').replace(/^Key/, '').replace(/^Digit/, '').replace('ShiftLeft', 'SHIFT').replace('ShiftRight', 'R-SHIFT').replace('ControlLeft', 'CTRL').replace('Space', 'SPACE').replace(/^Arrow/, '↑').toUpperCase();
     const draw = () => {
       panel.innerHTML = `<button class="alt close" data-x="close" type="button">CLOSE ✕</button><h2>CONTROLS ⌨</h2><p>Click an action, then press the key you want for it.</p>
@@ -3060,6 +3262,13 @@ export class HeliGame {
   friendMarks() {
     const out = [...this.callMarks(), ...(this.client ? [] : this.ground.marks())], col = '#5ad8ff';
     const tag = (pos, name, sub) => out.push({ p: [pos[0], pos[1] + 5, pos[2]], col, icon: '🚁', text: name, sub, friend: true });
+    { const me = (this.client && this.client.heli ? this.client.heli : this.heli), mp = me && me.pos;
+      const T = this.train, E = T && T.cars[0];
+      if (E && mp && !this.director.list.some((e) => e.kind === 'train') && Math.hypot(E.pos[0] - mp[0], E.pos[2] - mp[2]) < 1800)
+        out.push({ p: [E.pos[0], E.pos[1] + 7, E.pos[2]], col: '#ffcf3a', icon: '🚂', text: 'TRAIN', sub: T.down > 0 ? 'BROKEN DOWN' : T.wait > 0 ? `AT ${T.rw.stations[(T.next - 1 + T.rw.stations.length) % T.rw.stations.length].name}` : `TO ${T.station.name}`, friend: true });
+      const Sh = this.ship;
+      if (Sh && mp && !this.director.list.some((e) => e.kind === 'rescue' && e.ship) && Math.hypot(Sh.x - mp[0], Sh.z - mp[2]) < 1400)
+        out.push({ p: [Sh.x, Sh.base + 24, Sh.z], col: '#9ad8ff', icon: '🚢', text: 'THE LINER', sub: '', friend: true }); }
     if (this.coop) for (const f of this.coop.friends.values()) { if (f.pilot && f.wh && !f.wh.dead) tag(f.wh.pos, f.name, `${f.kills} KILLS`); }
     const cl = this.client;
     if (cl && cl.wing) {
@@ -3184,7 +3393,7 @@ export class HeliGame {
       send({ k: 'hs', w: wg.length ? wg : undefined, t: Math.round(performance.now()), p: H.pos.map(q2), q: H.q.map((v) => Math.round(v * 1000) / 1000), v: H.vel.map(q1), rpm: q2(H.rpm), b: q2(H.boost || 0),
         hp: Math.round(this.hp || 0), fu: Math.round(this.fuel || 0), rd: this.riders || 0,
         da: (this.doorAim || []).map((a) => a.map(q2)), df: (this.doorFlash || [0, 0]).map((v) => (v > 0 ? 1 : 0)),
-        fl: this.flashT > 0 ? 1 : 0, sp: q1(this.spin || 0), m: this.mode === 'hangar' ? 'h' : this.mode === 'down' ? 'd' : 'f' });
+        fl: this.flashT > 0 ? 1 : 0, sp: q1(this.spin || 0), tr: this.train ? this.train.net() : undefined, m: this.mode === 'hangar' ? 'h' : this.mode === 'down' ? 'd' : 'f' });
     }
     // the things that hardly change, once a second
     C.hxT = (C.hxT ?? 0) - dt;
@@ -3479,7 +3688,7 @@ export class HeliGame {
     this.story = null;
     this.hp = S.hp; this.fuel = S.fuel;
     this.heat = 0; this.overT = 0; this.gunT = 0; this.spinV = 0; this.flashT = 0;
-    this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.rocketT = 0; this.rocketRegen = 0; this.rocketSide = 0;
+    this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.wireLeft = S.wire || 0; this.rocketT = 0; this.rocketRegen = 0; this.rocketSide = 0;
     this.bombs = S.bombs; this.bombT = 0; this.siren = 0; this.raid = null; this.riders = 0; this.gsRearm(); this.gunCam = false;
     this.shield = 0; this.shieldHit = 0; this.shieldT = 0; this.flaresLeft = S.flares; this.flareRegen = 0; this.beaconsLeft = S.beacons; this.beacons = []; this.mag = []; this.beams = [];
     this.mines = []; this.shots = []; this.tracers = []; this.blasts = []; this.fires = []; this.runners = []; this.splats = [];
@@ -3598,7 +3807,7 @@ export class HeliGame {
     const S = this.S, sp0 = this.spawnFor(S, this.client.pad || 0);
     this.heli = new Chopper();
     this.heli.reset(sp0.pos, sp0.yaw, S);
-    this.hp = S.hp; this.fuel = S.fuel; this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.bombs = S.bombs; this.suppressUsed = false; this.camEye = null;
+    this.hp = S.hp; this.fuel = S.fuel; this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.wireLeft = S.wire || 0; this.bombs = S.bombs; this.suppressUsed = false; this.camEye = null;
     this.feed('BACK ON THE PAD · GOOD AS NEW', 'g');
   }
   // what a wingman can do where they are: fuel and fix at a base, pick people up off roofs, drop them at a base
@@ -3629,7 +3838,7 @@ export class HeliGame {
       acts.push(['Digit1', '1', this.fuel >= S.fuel - 0.5 ? 'FUEL FULL' : `REFUEL (${pct(this.fuel / S.fuel)})`, () => { this.svc = 'fuel'; }, this.fuel >= S.fuel - 0.5]);
       acts.push(['Digit2', '2', this.hp >= S.hp ? 'NO DAMAGE' : `REPAIR (${pct(this.hp / S.hp)})`, () => { this.svc = 'fix'; }, this.hp >= S.hp]);
       const full = this.rockets >= S.rockets && this.bombs >= S.bombs;
-      acts.push(['Digit3', '3', full ? 'ARMED' : 'REARM', () => { this.gsRearm(); this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.bombs = S.bombs; this.beaconsLeft = S.beacons; this.flaresLeft = S.flares; this.heat = 0; this.overT = 0; this.snd.magIn?.(); this.feed('REARMED', 'g'); }, full]);
+      acts.push(['Digit3', '3', full ? 'ARMED' : 'REARM', () => { this.gsRearm(); this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.wireLeft = S.wire || 0; this.bombs = S.bombs; this.beaconsLeft = S.beacons; this.flaresLeft = S.flares; this.heat = 0; this.overT = 0; this.snd.magIn?.(); this.feed('REARMED', 'g'); }, full]);
       acts.push(['KeyH', 'H', 'HANGAR', () => { if (this.riders > 0) { cl.tr.send({ k: 'drop', n: this.riders }); this.riders = 0; } this.toHangar(); }, true]);
     }
     if (!f || f.wrecked) this.svc = null;
@@ -3925,6 +4134,37 @@ export class HeliGame {
         P([x + ox * c, y + 1.45 - Math.cos(a) * 0.3, z - ox * sn], [0, yaw, sd * a], [0.12, 0.6, 0.12], sh, { shape: 0.04 });
       }
     };
+    // support: the wrecking ball, the wire, jets, the smoke on an artillery target
+    if (!client) {
+      const B = this.ball;
+      if (B && this.heli) {
+        const a = this.heli.toWorld([0, -1.9, 0.3]), p = B.p, d = [p[0] - a[0], p[1] - a[1], p[2] - a[2]], L = Math.hypot(...d) || 1;
+        P([(a[0] + p[0]) / 2, (a[1] + p[1]) / 2, (a[2] + p[2]) / 2], [Math.atan2(Math.hypot(d[0], d[2]), d[1]) - Math.PI / 2, Math.atan2(d[0], d[2]), 0], [0.06, 0.06, L], [0.15, 0.15, 0.15], { shape: 'cyl', mat: 'metal' });
+        P(p, [0, this.t * 0.7, 0], [B.r * 2, B.r * 2, B.r * 2], [0.2, 0.2, 0.22], { shape: 'sphere', mat: 'steel' });
+        P([p[0], p[1] + B.r, p[2]], [0, 0, 0], [0.35, 0.4, 0.35], [0.3, 0.3, 0.3], { mat: 'metal' });
+      }
+      for (const w of this.wires || []) {
+        const y = w.y + (w.fall > 0 ? w.fall * 12 : 0);
+        for (let k = 0; k < 10; k++) {
+          const a = w.yaw + (k / 10) * Math.PI * 2, r = w.r * (0.55 + (k % 3) * 0.17);
+          P([w.x + Math.cos(a) * r, y + 0.45, w.z + Math.sin(a) * r], [0, -a, 0], [0.9, 0.9, w.r * 0.65], [0.45, 0.45, 0.45], { shape: 'cyl', mat: 'metal', alpha: 0.85 });
+          if (w.lvl >= 2 && k % 2 === 0) P([w.x + Math.cos(a) * w.r * 1.05, y + 0.4, w.z + Math.sin(a) * w.r * 1.05], [0, -a + Math.PI / 2, 0], [2.2, 0.8, 0.8], [0.55, 0.5, 0.36], { shape: 0.3, mat: 'cloth' });
+        }
+      }
+      for (const j of this.jets || []) if (j.pos && j.t > 0) {
+        const yaw = Math.atan2(j.dir[0], j.dir[2]), c = Math.cos(yaw), sn = Math.sin(yaw), L2 = (lx, ly, lz) => [j.pos[0] + lx * c + lz * sn, j.pos[1] + ly, j.pos[2] - lx * sn + lz * c], G2 = [0.42, 0.45, 0.44];
+        P(L2(0, 0, 0), [0, yaw, 0], [1.4, 1.5, 14], G2, { shape: 'cyl', mat: 'paint' });
+        P(L2(0, 0, 1), [0, yaw, 0], [17, 0.3, 2.6], G2, { shape: 0.1, mat: 'paint' });
+        for (const sd of [-1, 1]) { P(L2(sd * 1.3, 0.9, -4.5), [0, yaw, 0], [1.1, 1.1, 3], [0.3, 0.32, 0.32], { shape: 'cyl', mat: 'metal' }); P(L2(sd * 2.2, 1.6, -6.6), [0, yaw, 0], [0.2, 2.2, 1.6], G2, { mat: 'paint' }); }
+        P(L2(0, 1.2, -6.6), [0, yaw, 0], [5.5, 0.2, 1.4], G2, { mat: 'paint' });
+        P(L2(0, 0.7, 4.5), [0, yaw, 0], [0.8, 0.6, 1.6], [0.12, 0.15, 0.18], { shape: 'sphere', mat: 'glass' });
+        if (j.fired > 0 && j.fired < j.len) P(L2(0, -0.4, 7.4), [0, 0, 0], [1, 1, 1], [1, 0.8, 0.4], { em: 1, shape: 'sphere', alpha: 0.9 });
+      }
+      if (this.artyMark) { const m = this.artyMark, y = this.groundAt(m.x, m.z); for (let k = 0; k < 4; k++) P([m.x + Math.sin(this.t + k) * 0.6, y + 1 + k * 2.4, m.z], [0, 0, 0], [1.2 + k * 0.9, 1.2 + k * 0.9, 1.2 + k * 0.9], [0.9, 0.15, 0.1], { shape: 'sphere', alpha: 0.45 - k * 0.09 }); }
+    }
+    // the train and the cruise ship
+    if (this.train) this.train.parts(P, null, this.t);
+    if (this.ship) this.ship.parts(P, null, this.t);
     // supply chutes floating down to your team
     for (const c of (!client && this.chutes) || []) crateParts(P, c.x, c.y, c.z, c.done, false, this.t, null);
     // one of your team: helmet and vest in their job's colour, and their gun

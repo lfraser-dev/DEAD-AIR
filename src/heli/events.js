@@ -103,6 +103,102 @@ export class BridgeRescue extends Rescue {
   }
 }
 
+// SHIP: survivors on the helipad at the back of the cruise liner run aground in the river. It rocks. The dead climb
+// up out of the hatches onto the deck and go for them.
+export class ShipRescue extends Rescue {
+  constructor(ship) {
+    const p = ship.pad;
+    super({ box: { id: 'ship', min: [ship.x - 13, 0, ship.z - 85], max: [ship.x + 13, ship.base + 1, ship.z + 85] }, top: p[1], x: p[0], z: p[2], h: 10, sx: 18, sz: 18 });
+    this.kind = 'rescue'; this.name = 'SHIP'; this.ship = ship;
+    // the box the dead walk about on: the whole deck (it's lined up with the map, so this is exact)
+    const c = Math.cos(ship.yaw), sn = Math.sin(ship.yaw), hx = 12 * Math.abs(c) + 82 * Math.abs(sn), hz = 12 * Math.abs(sn) + 82 * Math.abs(c);
+    this.roof.box = { id: 'ship', min: [ship.x - hx, 0, ship.z - hz], max: [ship.x + hx, ship.base + 1, ship.z + hz] };
+    this.roof.count = this.roof.start = 10 + Math.floor(Math.random() * 7);
+    this.roof.bridge = true; this.roof.ship = ship;
+    this.roof.sx0 = p[0]; this.roof.sz0 = p[2];
+    this.roof.pick = { min: [p[0] - 13, 0, p[2] - 13], max: [p[0] + 13, p[1], p[2] + 13] };
+  }
+  update(dt, g) {
+    const r = this.roof, sh = this.ship, p = sh.pad;
+    r.top = p[1]; r.pick.max[1] = p[1] + 0.3; r.pick.min[1] = p[1] - 1;
+    if (!r.active || r.count <= 0) {
+      if (!this.done && r.count <= 0) { g.storyHit?.('ship', 1); g.banner?.('EVERYONE OFF THE SHIP', 'THE LINER IS CLEAR', 'g', 3); }
+      r.active = false; this.done = true;
+      for (const z of g.horde.list) if (z.ev === this.id) { z.keep = false; z.roof = null; z.st = 'fall'; z.vel = [0, 0, 0]; }
+      return;
+    }
+    if (!this.near(g)) return;
+    this.spawnT -= dt;
+    if (this.spawnT <= 0 && this.spawned < 120 && g.horde.list.filter((z) => z.ev === this.id && z.alive).length < 26) {
+      this.spawnT = 1.5; this.spawned++;
+      const h = sh.hatch(this.spawned);
+      const zb = g.horde.spawn(this.mix(g), h[0] + (Math.random() - 0.5) * 2, h[2] + (Math.random() - 0.5) * 2);
+      zb.y = h[1]; zb.st = 'roof'; zb.roof = r; zb.ev = this.id; zb.keep = true;
+    }
+  }
+  marker(g) {
+    const n = g.horde.list.filter((z) => z.ev === this.id && z.alive).length;
+    return { p: [this.x, this.roof.top + 5, this.z], col: '#7dff9a', icon: this.roof.count, text: 'SOS · THE LINER', sub: n ? `⚠ ${n} ON DECK · LAND ON THE PAD AT THE BACK` : 'LAND ON THE PAD AT THE BACK (IT ROCKS)' };
+  }
+}
+
+// TRAIN RUN: the train is carrying survivors to a station further down the line. The dead are camped on the track
+// ahead and waiting at the station. Keep it running: clear the line, knock them off the roofs.
+export class TrainEv extends Ev {
+  constructor(g, train, lvl = 1) {
+    const E = train.cars[0];
+    super('train', 'TRAIN', E.pos[0], E.pos[2]);
+    this.train = train; this.lvl = lvl;
+    const n = train.rw.stations.length;
+    this.dest = (train.next + 1) % n;            // past the next stop, to the one after
+    this.destSt = train.rw.stations[this.dest];
+    this.people = 14 + Math.floor(Math.random() * 10);
+    this.broke0 = train.brokeN || 0;
+    train.hp = train.max;
+    // crowds on the line ahead, and a big one at the station
+    const d = train.ahead(this.destSt.s);
+    this.blocks = [0.3, 0.55, 0.8].map((f) => train.s + d * f).concat([this.destSt.s - 25]);
+    this.placed = new Set();
+  }
+  update(dt, g) {
+    const T = this.train, E = T.cars[0];
+    this.x = E.pos[0]; this.z = E.pos[2];
+    // the crowds turn up when the train (or you) gets close to them
+    this.blocks.forEach((s, i) => {
+      if (this.placed.has(i) || T.ahead(s) > 700) return;
+      this.placed.add(i);
+      const p = T.at(s), p2 = T.at(s + 3), yaw = Math.atan2(p2[0] - p[0], p2[2] - p[2]), N = (i === 3 ? 24 : 12) + this.lvl * 3;
+      for (let k = 0; k < N; k++) {
+        const f = (Math.random() - 0.5) * 30, sd = (Math.random() - 0.5) * (k < N * 0.6 ? 3 : 18);
+        const x = p[0] + Math.sin(yaw) * f + Math.cos(yaw) * sd, z = p[2] + Math.cos(yaw) * f - Math.sin(yaw) * sd;
+        const zb = g.horde.spawn(this.mix(g), x, z); zb.ev = this.id; zb.keep = true;
+      }
+      if (i < 3 && T.near(g, 2500)) g.feed('RADIO: THE DEAD ARE ON THE LINE AHEAD OF THE TRAIN', 'r');
+    });
+    if ((T.brokeN || 0) > this.broke0) {
+      this.done = true;
+      g.banner('TRAIN RUN FAILED', 'THE TRAIN BROKE DOWN · THE SURVIVORS SCATTERED', 'r', 3);
+      for (const z of g.horde.list) if (z.ev === this.id) { z.keep = false; z.ev = null; }
+      return;
+    }
+    if (T.arrived === this.destSt && T.wait > 0 && !this.atDest) { this.atDest = true; g.feed(`THE TRAIN IS AT ${this.destSt.name} · HOLD THEM OFF WHILE EVERYONE GETS OFF`, 'y'); }
+    if (this.atDest && T.wait <= 0) {
+      this.done = true;
+      const b = 900 + Math.round((T.hp / T.max) * 700) + this.lvl * 150;
+      g.addScrap(b); g.save.rescued = (g.save.rescued || 0) + this.people; g.save.saved = (g.save.saved || 0) + this.people;
+      g.banner('THE TRAIN MADE IT', `${this.people} SURVIVORS SAFE AT ${this.destSt.name} · +⚙${b}`, 'g', 3.5);
+      g.storyHit?.('train', 1); g.career?.ev?.(g, 'train');
+      for (const z of g.horde.list) if (z.ev === this.id) { z.keep = false; z.ev = null; }
+    }
+  }
+  marker() {
+    const T = this.train, E = T.cars[0];
+    const sub = T.down > 0 ? 'BROKEN DOWN' : `${Math.ceil((T.hp / T.max) * 100)}%${T.riders ? ` · ⚠ ${T.riders} ON THE ROOF` : ''} · ${this.atDest ? `UNLOADING ${Math.ceil(T.wait)}s` : `TO ${this.destSt.name}`}`;
+    return { p: [E.pos[0], E.pos[1] + 8, E.pos[2]], col: '#ffcf3a', icon: '🚂', text: 'TRAIN RUN', sub };
+  }
+  net() { return { k: 'train' }; }
+}
+
 // a migrating horde: a big crowd walking towards a town. Only real (zombies you can see and shoot) when you're near.
 const SKULL = '☠';
 export class HordeEv extends Ev {
@@ -960,6 +1056,10 @@ export class Director {
         g.radio?.(`Pilot, the masts are shaking. ${BOSSES[bk].n} just walked out of ${L.name}${t ? ` and it's heading for ${t.name}` : ''}. ${BOSSES[bk].lore}`, 10);
         g.roar?.(0.5);
       }
+    } else if (kind === 'ship') {
+      if (g.ship && !this.list.some((e) => e.ship)) { ev = new ShipRescue(g.ship); g.feed('RADIO: MAYDAY FROM THE CRUISE LINER IN THE RIVER · SURVIVORS ON THE HELIPAD', 'y'); }
+    } else if (kind === 'train') {
+      if (g.train && !g.train.down && !this.list.some((e) => e.kind === 'train')) { ev = new TrainEv(g, g.train, opt.lvl || 1); g.feed(`RADIO: THE TRAIN IS TAKING SURVIVORS TO ${ev.destSt.name} · KEEP THE LINE CLEAR`, 'y'); }
     } else if (kind === 'crate') {
       const spots = map.open.filter(([x, z]) => Math.hypot(x - H[0], z - H[2]) > 160 && Math.hypot(x - H[0], z - H[2]) < 1000 && !this.list.some((e) => Math.hypot(e.x - x, e.z - z) < 80) && g.groundAt(x, z) > WATER + 1);
       if (spots.length) { const [x, z] = spots[Math.floor(Math.random() * spots.length)]; ev = new Crate(x + (Math.random() - 0.5) * 8, z + (Math.random() - 0.5) * 8); }
@@ -978,7 +1078,7 @@ export class Director {
       this.newT = 30 + Math.random() * 20;
       const r = Math.random();
       const has = (k) => this.list.some((e) => e.kind === k);
-      this.add(g, r < 0.1 && !this.list.some((e) => e.br) ? 'bridge' : r < 0.2 && !this.list.some((e) => e.crash) ? 'crash' : r < 0.3 && !has('outbreak') ? 'outbreak' : r < 0.4 && !has('convoy') ? 'convoy' : r < 0.78 ? 'rescue' : 'crate');
+      this.add(g, r < 0.1 && !this.list.some((e) => e.br) ? 'bridge' : r < 0.2 && !this.list.some((e) => e.crash) ? 'crash' : r < 0.3 && !has('outbreak') ? 'outbreak' : r < 0.4 && !has('convoy') ? 'convoy' : r < 0.47 && g.ship && !this.list.some((e) => e.ship) ? 'ship' : r < 0.54 && g.train && !has('train') ? 'train' : r < 0.8 ? 'rescue' : 'crate');
     }
     this.hordeT = (this.hordeT ?? 200) - dt;
     if (this.hordeT <= 0 && this.list.filter((e) => e.kind === 'horde' && !e.story).length < 2) { this.hordeT = 200 + Math.random() * 160; this.add(g, 'horde'); }

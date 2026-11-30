@@ -340,6 +340,32 @@ export const SLOTS = [
     { n: 'BLANKETS & WATER', cost: 500, d: 'Happy survivors tell their friends: 25% more scrap for every rescue.' },
     { n: 'COMFY SEATS', cost: 1400, d: '50% more scrap for every rescue.' },
   ] },
+  // ---- support you call in, and things you hang off the aircraft
+  { id: 'arty', name: 'FIRE SUPPORT', icon: '☄', tiers: [
+    { n: 'NONE', cost: 0, d: 'Nobody on the ground to call for.' },
+    { n: 'MORTAR SECTION', cost: 2400, d: 'Press 7 and a mortar team back at base drops six bombs where your gun sight is pointing, three seconds later. Ready again after a minute.' },
+    { n: '155 MM BATTERY', cost: 6500, d: 'Real artillery: ten big shells, much bigger blasts, and ready again after 45 seconds.' },
+  ] },
+  { id: 'cas', name: 'AIR SUPPORT', icon: '✈', tiers: [
+    { n: 'NONE', cost: 0, d: 'You\'re on your own up here.' },
+    { n: 'STRAFING RUN', cost: 3800, d: 'Press 8: a ground-attack jet screams in low and rakes a 200 m line straight ahead of your nose with its 30 mm cannon. Ready again after 90 seconds.' },
+    { n: 'TWO-SHIP', cost: 8500, d: 'Two jets, one after the other, and the second one drops a cluster bomb at the end of its run. Ready again after 70 seconds.' },
+  ] },
+  { id: 'wire', name: 'RAZOR WIRE', icon: '⌇', tiers: [
+    { n: 'NONE', cost: 0, d: 'Nothing to slow them down.' },
+    { n: 'WIRE ROLLS', cost: 1400, d: 'Press 9 to drop a big coil of razor wire under you. Anything walking through it slows to a crawl and gets cut up. Two rolls, more at a base.' },
+    { n: 'WIRE + BARRIERS', cost: 3600, d: 'Four rolls, each one wider and backed with sandbag barriers: they barely move in it.' },
+  ] },
+  { id: 'ball', only: 'heli', name: 'WRECKING BALL', icon: '●', tiers: [
+    { n: 'NONE', cost: 0, d: 'Nothing on the end of the line.' },
+    { n: '1-TONNE BALL', cost: 3000, d: 'A demolition ball on a 14 m cable. Press 0 to let it down: swing it through the crowds and it flattens whatever it hits. The faster it swings, the harder it hits. Press 0 again to wind it in.' },
+    { n: '3-TONNE BALL', cost: 7000, d: 'A bigger, heavier ball on an 18 m cable: knocks down three times as many, but you feel it swinging.' },
+  ] },
+  { id: 'wash', only: 'heli', name: 'ROTOR WASH', icon: '≋', tiers: [
+    { n: 'STOCK', cost: 0, d: 'The wind off the rotor just blows dust about.' },
+    { n: 'WASH DEFLECTORS', cost: 1800, d: 'Vanes that point the downwash at the ground: hover under 10 m and the dead under you get blown off their feet.' },
+    { n: 'HIGH-THRUST BLADES', cost: 4200, d: 'A hurricane under you: under 14 m everything within 14 m is knocked flat, and the ones climbing up are blown off the heap.' },
+  ] },
 ];
 export const SLOT = Object.fromEntries(SLOTS.map((s) => [s.id, s]));
 
@@ -389,6 +415,10 @@ export const HELIS = {
     hp: 0.85, mass: 0.7, lift: 1, speed: 0.9, agility: 2.1, fuel: 1.3, plane: true, stall: 18, vmax: 62, thrust: 6.6, cap: { cabin: 0, door: 0, winch: 0, medbay: 0, armor: 2, sniper: 0 } },
   zeppelin: { n: 'ZEPPELIN', cost: 14000, d: 'An AIRSHIP: a huge silver gas bag with a cabin slung underneath and two door gunners. Slow and enormous, but it hangs in the sky for ages and carries 20 to 40 people.', seats: [20, 26, 32, 40],
     hp: 2.4, mass: 2.6, lift: 2.7, speed: 0.55, agility: 0.42, fuel: 2.4, min: { door: 2 }, cap: { rotor: 0, skids: 0, engine: 2 } },
+  hind: { n: 'HIND', cost: 12000, d: 'A FLYING TANK THAT CARRIES A SQUAD: a heavy gunship with two bubble cockpits, a chin gun, stub wings loaded with rockets, AND a cabin for 8 to 10 troops. Fast, heavy and very hard to bring down.', seats: [8, 8, 10, 10],
+    hp: 2.0, mass: 1.6, lift: 1.66, speed: 1.2, agility: 0.82, fuel: 1.3, gunMul: 1.25, rocketMul: 1.3, min: { rockets: 1 }, cap: { cabin: 1, medbay: 0, winch: 1 } },
+  corsair: { n: 'CORSAIR', cost: 7500, d: 'A WWII fighter-bomber PLANE with bent "gull" wings, a huge four-blade propeller and six .50 machine guns in the wings. Fast and tough, and its TAILHOOK stops it dead when it lands. One seat.', seats: [1],
+    hp: 1.15, mass: 1.0, lift: 1.15, speed: 1.15, agility: 1.5, fuel: 1.6, gunMul: 1.35, plane: true, stall: 26, vmax: 100, thrust: 9.6, cap: { cabin: 0, door: 0, winch: 0, medbay: 0, sniper: 0 } },
   mule: { n: 'MULE', cost: 3500, d: 'A huge twin-rotor transport. Slow and wide, but carries 16 people (32 with the cabin upgrades), flies for ages and can soak up hits.', seats: [16, 24, 32, 40],
     hp: 2.1, mass: 1.75, lift: 1.78, speed: 0.84, agility: 0.52, fuel: 1.9, cap: { gun: 1, rockets: 0, rotor: 1, engine: 3, racks: 0, pods: 0 } },
 };
@@ -403,7 +433,7 @@ Object.assign(HELIS, {
   nightstalker: VAR('stallion', { n: 'NIGHT STALKER', cost: 7800, d: 'Special forces Stallion: night vision, quiet rotors and a thermal camera fitted, door guns, and it barely makes a sound. Zombies hear you from half as far.', hp: 1.6, speed: 1.18, min: { door: 2, nvg: 1, quiet: 2, flir: 1 } }),
   hook: VAR('mule', { n: 'HOOK', cost: 6200, d: 'The super-heavy Mule: a cargo hook and big fuel tanks fitted, up to 48 seats, and even harder to knock down.', seats: [20, 30, 40, 48], hp: 2.4, lift: 1.9, speed: 0.9, min: { winch: 2, fuel: 1 } }),
 });
-const PERKS = { 'warhorse': 'FIELD PATCHING: the crew patch it up in the air, healing back up to half health.', 'hornet': 'TOO SMALL TO GRAB: zombies can barely hang on to the skids.', 'reaper': 'BATHTUB ARMOUR: takes 25% less damage from everything.', 'viper': 'SPRINT: SHIFT boost works even with the stock engine.', 'kestrel': 'THRIFTY: burns 30% less fuel.', 'huey': 'LOUD AND PROUD: the dead come running to that two-blade thump: +25% scrap from kills.', 'seaking': 'BOAT HULL: lands on water.', 'osprey': 'TILTROTOR: hovers like a helicopter, V to fly like a plane.', 'harrier': 'JUMP JET: hovers on its nozzles, V to fly like a fighter.', 'alligator': 'EJECTION SEATS: crash safety fitted, so nobody aboard is lost if you go down.', 'warthog': 'GAU-8: the biggest gun in the game.', 'spectre': 'GUNSHIP: press G above 80 m to circle and fire the side guns.', 'lynx': 'QUICK HANDS: people climb aboard twice as fast.', 'stallion': 'GUN CREW: its door gunners fire 30% faster.', 'bronco': 'LOW AND SLOW: stalls at only 80 km/h, takes off in no distance.', 'falcon': 'SUPERSONIC: afterburner fitted, the fastest thing in the sky.', 'mule': 'THE BUS: up to 40 people.', 'sparrow': 'NIGHT HUNTER: kills at night pay double scrap.', 'medic': 'MEDEVAC: every rescue pays double.', 'gunslinger': 'ARSENAL: door guns, rocket pods and gun pods all fitted.', 'apache': 'HELLFIRE: guided missiles and a laser targeting pod fitted.', 'nightstalker': 'SILENT: zombies can hardly hear it at all.', 'pelican': 'FLYING BOAT: lands and takes off on the river as well as the runway.', 'mosquito': 'BOMB TRUCK: carries twice as many bombs.', 'fortress': 'FLYING FORTRESS: three times the bombs, and gunners at the waist windows.', 'gyro': 'CAN\'T STALL: the free-spinning rotor holds it up even at walking pace.', 'biplane': 'STUNT PLANE: rolls and loops twice as fast as anything else.', 'zeppelin': 'LIGHTER THAN AIR: burns a quarter of the fuel, and if it\'s shot down it sinks gently so nobody aboard is lost.', 'hook': 'SKY CRANE: cargo hook fitted, and supply crates pay double.' };
+const PERKS = { 'hind': 'TROOP GUNSHIP: your team fast-ropes down twice as fast and fights 25% harder on the ground.', 'corsair': 'TAILHOOK: it stops dead when it lands, so it can come down on short roads, big roofs and even the deck of the cruise liner.', 'warhorse': 'FIELD PATCHING: the crew patch it up in the air, healing back up to half health.', 'hornet': 'TOO SMALL TO GRAB: zombies can barely hang on to the skids.', 'reaper': 'BATHTUB ARMOUR: takes 25% less damage from everything.', 'viper': 'SPRINT: SHIFT boost works even with the stock engine.', 'kestrel': 'THRIFTY: burns 30% less fuel.', 'huey': 'LOUD AND PROUD: the dead come running to that two-blade thump: +25% scrap from kills.', 'seaking': 'BOAT HULL: lands on water.', 'osprey': 'TILTROTOR: hovers like a helicopter, V to fly like a plane.', 'harrier': 'JUMP JET: hovers on its nozzles, V to fly like a fighter.', 'alligator': 'EJECTION SEATS: crash safety fitted, so nobody aboard is lost if you go down.', 'warthog': 'GAU-8: the biggest gun in the game.', 'spectre': 'GUNSHIP: press G above 80 m to circle and fire the side guns.', 'lynx': 'QUICK HANDS: people climb aboard twice as fast.', 'stallion': 'GUN CREW: its door gunners fire 30% faster.', 'bronco': 'LOW AND SLOW: stalls at only 80 km/h, takes off in no distance.', 'falcon': 'SUPERSONIC: afterburner fitted, the fastest thing in the sky.', 'mule': 'THE BUS: up to 40 people.', 'sparrow': 'NIGHT HUNTER: kills at night pay double scrap.', 'medic': 'MEDEVAC: every rescue pays double.', 'gunslinger': 'ARSENAL: door guns, rocket pods and gun pods all fitted.', 'apache': 'HELLFIRE: guided missiles and a laser targeting pod fitted.', 'nightstalker': 'SILENT: zombies can hardly hear it at all.', 'pelican': 'FLYING BOAT: lands and takes off on the river as well as the runway.', 'mosquito': 'BOMB TRUCK: carries twice as many bombs.', 'fortress': 'FLYING FORTRESS: three times the bombs, and gunners at the waist windows.', 'gyro': 'CAN\'T STALL: the free-spinning rotor holds it up even at walking pace.', 'biplane': 'STUNT PLANE: rolls and loops twice as fast as anything else.', 'zeppelin': 'LIGHTER THAN AIR: burns a quarter of the fuel, and if it\'s shot down it sinks gently so nobody aboard is lost.', 'hook': 'SKY CRANE: cargo hook fitted, and supply crates pay double.' };
 for (const k of Object.keys(HELIS)) HELIS[k].pk = PERKS[k] || '';
 for (const k of Object.keys(HELIS)) if (!HELIS[k].min || !Object.keys(HELIS[k].min).length) delete HELIS[k].min;
 export const MODEL = (k) => (HELIS[k] && HELIS[k].base) || k;
@@ -646,6 +676,7 @@ export function statsFor(eq0, kind = 'warhorse') {
     cooling: v('cooling', 2), hover: v('hover', 2), gpws: v('hover', 2) === 2, crash: v('crash', 2),
     crewMax: [2, 3, 4, 4][v('cabin', 3)],
     pods: v('pods', 2), sniper: v('sniper', 2),
+    arty: v('arty', 2), cas: v('cas', 2), wire: [0, 2, 4][v('wire', 2)], wireLvl: v('wire', 2), ball: v('ball', 2), wash: v('wash', 2),
   };
   // the extra upgrades
   const br = v('barrel', 3), wh = v('warhead', 3);
@@ -667,6 +698,7 @@ export function statsFor(eq0, kind = 'warhorse') {
   if (S.perk === 'viper' && !S.boost) { S.boost = true; S.boostMul = 1.2; }
   if (S.perk === 'alligator') S.crash = Math.max(S.crash, 2);
   if (S.perk === 'mosquito') S.bombs *= 2;
+  if (S.perk === 'corsair') S.tailhook = true;
   if (S.perk === 'fortress') S.bombs *= 3;
   if (S.perk === 'zeppelin') S.crash = Math.max(S.crash, 2);
   // planes: stall speed, top speed, thrust; flaps lower the stall, the afterburner is the boost

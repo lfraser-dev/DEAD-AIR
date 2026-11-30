@@ -210,6 +210,14 @@ export class Horde {
       z.cd -= dt;
       if (z.boss) { this.bossMove(z, dt); continue; }
       if (z.st === 'mag') continue;
+      if (z.st === 'ride') {
+        // up on the roof of a train carriage: carried along with it, tearing at it (transport.js does the damage)
+        const r = z.ride;
+        if (!r || !r.deck) { z.st = 'fall'; z.vel = [0, 0, 0]; z.keep = false; continue; }
+        const p = r.deck.toWorld(r.lx, r.lz); z.x = p[0]; z.y = p[1]; z.z = p[2];
+        z.yaw = r.deck.yaw + r.face; z.ph += dt * 5; r.face += Math.sin(this.frameN * 0.05 + i) * dt;
+        continue;
+      }
       if (z.stun > 0 && z.st === 'walk') { z.stun -= dt; z.ph += dt * 3; continue; }
       if (z.st === 'walk') {
         // far away and minding its own business: a cheap shuffle, four times less often
@@ -229,6 +237,7 @@ export class Horde {
         }
       } else if (z.st === 'roof') {
         const r = z.roof;
+        if (r && r.ship) { const ty = r.ship.deck.topAt(z.x, z.z); if (ty != null) z.y = ty; }
         let gx = r ? r.x : z.x, gz = r ? r.z : z.z;
         const heliHere = H.landed && r && H.landed === r.box;
         if (heliHere || !r || !r.active || (r.count <= 0 && !r.team)) { gx = hp[0]; gz = hp[2]; }

@@ -1231,7 +1231,7 @@ const MATS = {
   auto: [0, -1],
   metal: [0.55, 0.36],     // anodised / cerakoted metal
   steel: [1, 0.22],        // polished bits: bolts, triggers, pins
-  paint: [0.15, 0.42],     // painted metal (white guns)
+  paint: [0.15, 0.34],     // painted metal: a bit of a clear-coat shine
   poly: [0, 0.6],          // polymer furniture
   rubber: [0, 0.88],
   cloth: [0, 0.82],       // fabric: no shine
