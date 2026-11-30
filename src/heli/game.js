@@ -964,6 +964,10 @@ export class HeliGame {
       slots.append(b);
       if (!tabbed) { slots.append(tabRow); tabbed = true; }
     }
+    if (this.tab === 'drone' && !slotFits('drone', s.heli)) {
+      // planes can't hover while you fly the drone, so they don't get one: say so instead of an empty tab
+      slots.append(el(`<div style="margin:8px 4px;padding:10px 12px;border:1px solid #c8a2ff;background:rgba(60,40,100,.55);color:#fff;font-size:12px;line-height:1.45;border-radius:6px"><b style="color:#c8a2ff">⌖ NO DRONES ON PLANES</b><br>A plane can't hover while you fly the drone, so drones only fit <b>HELICOPTERS</b> and <b>VTOLs</b> (like the Harrier). Pick one in <b>AIRCRAFT</b> at the top to see the drone upgrades.</div>`));
+    }
     const tiers = this.$('tiers'); tiers.replaceChildren(); tiers.classList.toggle('compact', this.sel === 'heli');
     if (this.sel === 'heli') {
       // three fold-up sections: helicopters, VTOL, planes. The one your aircraft is in starts open.
