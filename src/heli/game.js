@@ -113,9 +113,10 @@ const TABS = {
   armour: ['armor', 'frame', 'spall', 'glass', 'crash', 'repair', 'suppress', 'quiet', 'skids', 'flares'],
   flight: ['engine', 'rotor', 'tailr', 'fairing', 'strip', 'gyro', 'fuel', 'bladder', 'hover', 'flaps', 'airbrake', 'reheat', 'gear', 'radio'],
   kit: ['cabin', 'pad', 'winch', 'medbay', 'drops', 'wire', 'wash', 'nets', 'scav', 'flir', 'light', 'nvg'],
+  drone: ['drone', 'dmis', 'dmag', 'darm', 'dmot', 'dchg', 'dcam'],
   looks: [],
 };
-const TABNAME = { weapons: '🔫 GUNS', armour: '🛡 ARMOUR', flight: '✈ FLIGHT', kit: '⛑ CREW', looks: '🎨 LOOKS' };
+const TABNAME = { weapons: '🔫 GUNS', armour: '🛡 ARMOUR', flight: '✈ FLIGHT', kit: '⛑ CREW', drone: '⌖ DRONE', looks: '🎨 LOOKS' };
 const DECOR = {
   camo: { list: CAMOS, own: 'camos', cur: 'camo', name: 'CAMO', icon: '▦' },
   nose: { list: NOSEART, own: 'noses', cur: 'nose', name: 'NOSE ART', icon: '☠' },
@@ -336,6 +337,164 @@ export class HeliGame {
     (this.wires = this.wires || []).push({ x, z, y, r: S.wireLvl >= 2 ? 11 : 8, lvl: S.wireLvl, t: 120, yaw: this.heli.heading, tick: 0, fall: 1.2 });
     this.feed(`WIRE DOWN · ${this.wireLeft} LEFT`, 'y'); this.snd.slam?.(0.25);
   }
+  // ---------------------------------------------------------------- THE DRONE
+  // 0 launches it (you fly it, the helicopter hovers by itself), 0 again sends it home to recharge. 2-minute battery,
+  // 750 m from the helicopter before the signal goes, and it doesn't take much to wreck it. A wreck is rebuilt at a base.
+  droneReset() {
+    const D = this.S && this.S.dr;
+    this.drone = D ? { state: 'dock', bat: D.bat, mis: D.mis, hp: D.hp, p: [0, 0, 0], v: [0, 0, 0], yaw: 0, pitch: -0.15, ctl: false, cd: 0, misT: 0, zoom: false, missiles: [], warnB: false, warnR: false } : null;
+  }
+  droneKey() {
+    const S = this.S, H = this.heli, D = S.dr, Dr = this.drone;
+    if (!D || !Dr) { this.feed('NO DRONE · BUY ONE IN THE HANGAR (DRONE TAB)', 'y'); return; }
+    if (Dr.state === 'fly') { Dr.state = 'home'; Dr.ctl = false; this.feed('DRONE COMING HOME TO RECHARGE', 'y'); return; }
+    if (Dr.state === 'home') { Dr.state = 'fly'; Dr.ctl = true; this.feed('BACK ON THE DRONE', 'y'); return; }
+    if (Dr.state === 'broken' || Dr.state === 'fall') { this.feed('THE DRONE IS WRECKED · REBUILD IT AT A BASE (3 REARM)', 'r'); return; }
+    if (Dr.bat < D.bat * 0.25) { this.feed(`DRONE STILL CHARGING · ${Math.round((Dr.bat / D.bat) * 100)}%`, 'y'); return; }
+    if (H.dead) return;
+    Dr.state = 'fly'; Dr.ctl = true; Dr.p = H.toWorld([0, -2.2, 0]); Dr.v = H.vel.slice(); Dr.yaw = Math.atan2(H.fwd[0], H.fwd[2]); Dr.pitch = -0.2; Dr.warnB = Dr.warnR = false;
+    this.feed(`DRONE UP · MOUSE LOOK · W/S FORWARD/BACK · A/D SLIDE · SPACE UP · SHIFT DOWN${D.mis ? ' · CLICK MISSILE' : ''}${D.cam === 2 ? ' · RIGHT CLICK ZOOM' : ''} · 0 BRING IT HOME`, 'g');
+    this.snd.click?.(1500, 0.3);
+  }
+  // your hands on the drone's sticks
+  droneInput(dt) {
+    const Dr = this.drone, D = this.S.dr;
+    if (Dr.state !== 'fly') return;
+    const k = (c) => (this.key(c) ? 1 : 0), sens = 0.0022 * (this.save.sens || 1);
+    Dr.yaw -= this.mx * sens + (k('ArrowRight') - k('ArrowLeft')) * 1.8 * dt;
+    Dr.pitch = clamp(Dr.pitch - this.my * sens * (this.save.invert ? -1 : 1) + (k('ArrowUp') - k('ArrowDown')) * 1.2 * dt, -1.35, 0.7);
+    const fw = k('KeyW') - k('KeyS'), sd = k('KeyD') - k('KeyA'), up = k('Space') - (k('ShiftLeft') || k('ShiftRight'));
+    const fx = Math.sin(Dr.yaw), fz = Math.cos(Dr.yaw);
+    Dr.want = [fx * fw * D.spd - fz * sd * D.spd * 0.7, up * D.climb, fz * fw * D.spd + fx * sd * D.spd * 0.7];
+    Dr.zoom = D.cam === 2 && (this.btn.has(2));
+    // missiles: straight to wherever the middle of the screen is pointing
+    Dr.cd = Math.max(0, Dr.cd - dt);
+    if ((this.clk.has(0) || this.hit('KeyF')) && this.locked) {
+      if (!D.mis) this.feed('THIS DRONE HAS NO MISSILES · A STRIKE DRONE DOES', 'y');
+      else if (Dr.mis <= 0) this.feed('DRONE OUT OF MISSILES · SEND IT HOME (0) TO RELOAD', 'y');
+      else if (Dr.cd <= 0) {
+        Dr.cd = 0.8; Dr.mis--;
+        const lk = [Math.cos(Dr.pitch) * Math.sin(Dr.yaw), Math.sin(Dr.pitch), Math.cos(Dr.pitch) * Math.cos(Dr.yaw)];
+        const eye = this.eye || Dr.p, hit = this.world.raycast(eye, lk, 700), tp = hit ? hit.point : [eye[0] + lk[0] * 700, eye[1] + lk[1] * 700, eye[2] + lk[2] * 700];
+        const o = [Dr.p[0], Dr.p[1] - 0.35, Dr.p[2]], d = norm([tp[0] - o[0], tp[1] - o[1], tp[2] - o[2]]);
+        Dr.missiles.push({ p: o, d, t: 0 });
+        this.snd.burst?.(0.18, 900, 0.35, 'bandpass', 1.2);
+      }
+    }
+  }
+  droneTick(dt) {
+    const Dr = this.drone, D = this.S.dr, H = this.heli;
+    if (!Dr || !D) return;
+    // missiles in the air
+    for (const m of Dr.missiles) {
+      m.t += dt; const sp = 85, n = [m.p[0] + m.d[0] * sp * dt, m.p[1] + m.d[1] * sp * dt, m.p[2] + m.d[2] * sp * dt];
+      let boom = m.t > 6 || n[1] < this.groundAt(n[0], n[2]) + 0.2;
+      if (!boom) { const hit = this.world.raycast(m.p, m.d, sp * dt); if (hit) { n[0] = hit.point[0]; n[1] = hit.point[1]; n[2] = hit.point[2]; boom = true; } }
+      if (!boom) for (const z of this.horde.list) if (z.alive && Math.abs(z.x - n[0]) < 1.2 && Math.abs(z.z - n[2]) < 1.2 && Math.abs(z.y + 1 - n[1]) < 1.4) { boom = true; break; }
+      m.p = n;
+      if (boom) { m.done = true; this.blastAll(n, D.rad, D.dmg, 12, 'drone'); this.boom(n, 0.8 + D.rad * 0.08); const dh = Math.hypot(n[0] - H.pos[0], n[2] - H.pos[2]); this.snd.boom?.(Math.max(0.05, 0.4 * (1 - dh / 500))); }
+    }
+    Dr.missiles = Dr.missiles.filter((m) => !m.done);
+    if (Dr.state === 'dock' || Dr.state === 'broken') {
+      // charging in the helicopter; the missiles reload as it charges
+      if (Dr.state === 'dock' && Dr.bat < D.bat) { Dr.bat = Math.min(D.bat, Dr.bat + (D.bat / D.charge) * dt); if (Dr.bat >= D.bat) this.feed('DRONE CHARGED', 'g'); }
+      if (Dr.state === 'dock' && Dr.mis < D.mis) { Dr.misT += dt; if (Dr.misT > D.charge / Math.max(1, D.mis)) { Dr.misT = 0; Dr.mis++; } }
+      if (Dr.state === 'dock') Dr.hp = Math.min(D.hp, Dr.hp + D.hp * 0.05 * dt);
+      return;
+    }
+    // the battery and the radio
+    if (Dr.state === 'fly' || Dr.state === 'home') {
+      Dr.bat -= dt;
+      const dist = Math.hypot(Dr.p[0] - H.pos[0], Dr.p[2] - H.pos[2]);
+      if (Dr.bat < 30 && !Dr.warnB) { Dr.warnB = true; this.feed('DRONE BATTERY LOW · 30 SECONDS · PRESS 0 TO BRING IT HOME', 'r'); }
+      if (dist > D.range - 100 && !Dr.warnR) { Dr.warnR = true; this.feed('DRONE SIGNAL WEAK · TURN BACK', 'r'); } else if (dist < D.range - 150) Dr.warnR = false;
+      if (Dr.bat <= 0) this.droneDown('THE DRONE\'S BATTERY DIED · IT FELL OUT OF THE SKY');
+      else if (dist > D.range) this.droneDown('DRONE SIGNAL LOST · IT CRASHED');
+    }
+    if (H.dead && Dr.state !== 'fall') this.droneDown('NO HELICOPTER TO FLY IT FROM');
+    // moving
+    const v = Dr.v;
+    if (Dr.state === 'fly') {
+      const w = Dr.want || [0, 0, 0], k = 1 - Math.exp(-3.5 * dt);
+      for (let i = 0; i < 3; i++) v[i] += (w[i] - v[i]) * k;
+    } else if (Dr.state === 'home') {
+      const t = H.toWorld([0, -2.2, 0]), d = [t[0] - Dr.p[0], t[1] - Dr.p[1], t[2] - Dr.p[2]], L = Math.hypot(...d) || 1, sp = Math.min(D.spd * 1.2, L * 2 + 3);
+      for (let i = 0; i < 3; i++) v[i] += (d[i] / L * sp + H.vel[i] - v[i]) * (1 - Math.exp(-4 * dt));
+      Dr.yaw = Math.atan2(d[0], d[2]);
+      if (L < 3) { Dr.state = 'dock'; Dr.ctl = false; Dr.misT = 0; this.feed(`DRONE HOME · CHARGING (${Math.round(D.charge)}s FROM FLAT)`, 'g'); this.snd.click?.(1200, 0.3); return; }
+    } else if (Dr.state === 'fall') {
+      v[1] -= 9.8 * dt;
+    }
+    const old = Dr.p.slice();
+    for (let i = 0; i < 3; i++) Dr.p[i] += v[i] * dt;
+    const gy = this.groundAt(Dr.p[0], Dr.p[2]), sp = Math.hypot(...v);
+    const bump = Dr.p[1] < gy + 0.3 || this.world.firstOverlap([Dr.p[0] - 0.35, Dr.p[1] - 0.2, Dr.p[2] - 0.35], [Dr.p[0] + 0.35, Dr.p[1] + 0.2, Dr.p[2] + 0.35]);
+    if (bump) {
+      if (Dr.state === 'fall') { this.droneWreck(); return; }
+      Dr.p = old; if (Dr.p[1] < gy + 0.3) Dr.p[1] = gy + 0.3;
+      if (sp > 4 && Dr.state !== 'home') { this.droneHurt(sp * (D.tough ? 1.2 : 3)); this.fx.sparks(Dr.p, 6, [1, 0.8, 0.5], 4, 0.3, 0.05, 1); }
+      for (let i = 0; i < 3; i++) v[i] *= -0.3;
+      if (Dr.state === 'home') Dr.p[1] += 3 * dt * 10;    // going home: just climb over it
+    }
+    // the dead swat at it when it's low over them
+    if (Dr.state === 'fly') {
+      Dr.swat = (Dr.swat || 0) - dt;
+      if (Dr.swat <= 0) {
+        Dr.swat = 0.25; let n = 0;
+        for (const z of this.horde.list) if (z.alive && Math.abs(z.x - Dr.p[0]) < 1.6 && Math.abs(z.z - Dr.p[2]) < 1.6 && Dr.p[1] - z.y < 2.7 && Dr.p[1] - z.y > -0.5) n += z.type === 'brute' ? 3 : 1;
+        if (n) { this.droneHurt(n * 3); if (Dr.ctl) this.feed('THEY\'RE GRABBING AT THE DRONE · GET IT UP', 'r'); }
+      }
+    }
+  }
+  droneHurt(d) {
+    const Dr = this.drone; if (!Dr || Dr.state !== 'fly') return;
+    Dr.hp -= d; this.shake = Math.max(this.shake || 0, Dr.ctl ? 0.25 : 0);
+    if (Dr.hp <= 0) this.droneDown('THE DRONE IS WRECKED');
+  }
+  droneDown(msg) {
+    const Dr = this.drone; if (!Dr || Dr.state === 'fall' || Dr.state === 'broken') return;
+    Dr.state = 'fall'; this.feed(`${msg} · REBUILD IT AT A BASE (3 REARM)`, 'r'); this.snd.slam?.(0.2);
+    this.fx.sparks(Dr.p, 10, [1, 0.6, 0.3], 5, 0.5, 0.05, 2);
+  }
+  droneWreck() {
+    const Dr = this.drone; Dr.state = 'broken'; Dr.ctl = false; Dr.bat = 0; Dr.mis = 0;
+    this.boom(Dr.p, 0.4); this.fx.sparks(Dr.p, 14, [1, 0.7, 0.3], 6, 0.6, 0.05, 2);
+  }
+  droneHud() {
+    const m = this.$('dronem'), Dr = this.drone, D = this.S.dr;
+    m.classList.toggle('hidden', !Dr);
+    if (!Dr) return;
+    const pct = Dr.bat / D.bat, H = this.heli;
+    m.style.setProperty('--p', clamp(pct, 0, 1).toFixed(3)); m.classList.toggle('hot', Dr.state === 'fly' && Dr.bat < 30);
+    const mis = D.mis ? ` · 🚀${Dr.mis}` : '';
+    this.$('dronetxt').textContent = Dr.state === 'broken' || Dr.state === 'fall' ? 'WRECKED' : Dr.state === 'dock' ? (pct >= 1 ? `READY (0)${mis}` : `CHARGING ${Math.round(pct * 100)}%${mis}`)
+      : `${Math.ceil(Dr.bat)}s · ${Math.round(Math.hypot(Dr.p[0] - H.pos[0], Dr.p[2] - H.pos[2]))}/${D.range}m · ♥${Math.max(0, Math.round((Dr.hp / D.hp) * 100))}%${mis}${Dr.state === 'home' ? ' · HOMING' : ''}`;
+  }
+  droneParts(P) {
+    const Dr = this.drone, D = this.S && this.S.dr;
+    if (!Dr || !D || (Dr.state !== 'fly' && Dr.state !== 'home' && Dr.state !== 'fall')) { for (const m of (Dr && Dr.missiles) || []) this.missilePart(P, m); return; }
+    const c = Math.cos(Dr.yaw), sn = Math.sin(Dr.yaw), tilt = Dr.state === 'fall' ? this.t * 3 : 0;
+    const L = (lx, ly, lz) => [Dr.p[0] + lx * c + lz * sn, Dr.p[1] + ly, Dr.p[2] - lx * sn + lz * c];
+    const R = [tilt + clamp(-(Dr.v[0] * sn + Dr.v[2] * c) * 0.02, -0.35, 0.35), Dr.yaw, 0];
+    const big = D.tier >= 3, arms = big ? 6 : 4, ar = big ? 0.9 : 0.62, BODY = [0.16, 0.17, 0.18], ARM = [0.1, 0.1, 0.11];
+    P(L(0, 0, 0), R, [0.42, 0.18, big ? 0.7 : 0.55], BODY, { shape: 0.25, mat: 'paint' });
+    P(L(0, 0.11, 0.05), R, [0.3, 0.06, 0.3], [0.9, 0.45, 0.1], { shape: 0.4 });                                   // orange top so you can find it
+    P(L(0, -0.12, 0.22), R, [0.16, 0.16, 0.16], [0.1, 0.1, 0.12], { shape: 'sphere', mat: 'glass' });             // camera ball
+    for (let i = 0; i < arms; i++) {
+      const a = (i + 0.5) / arms * Math.PI * 2, ax = Math.sin(a) * ar, az = Math.cos(a) * ar;
+      P(L(ax / 2, 0, az / 2), [R[0], Dr.yaw + a, 0], [0.05, 0.04, ar], ARM, { mat: 'metal' });
+      P(L(ax, 0.06, az), R, [0.08, 0.1, 0.08], ARM, { shape: 'cyl', mat: 'metal' });
+      P(L(ax, 0.12, az), R, [0.5, 0.01, 0.5], [0.2, 0.2, 0.2], { shape: 'cylY', alpha: 0.3 });                  // spinning prop
+      P(L(ax, 0.12, az), [R[0], this.t * 60 + i, 0], [0.5, 0.012, 0.04], [0.15, 0.15, 0.15], {});
+      P(L(ax, -0.04, az), R, [0.05, 0.05, 0.05], i < arms / 2 ? [0.1, 1, 0.2] : [1, 0.1, 0.05], { em: 1, shape: 'sphere' });
+    }
+    for (let i = 0; i < Dr.mis; i++) P(L((i % 2 ? 1 : -1) * (0.16 + Math.floor(i / 2) * 0.1), -0.17, 0.05), R, [0.06, 0.06, 0.5], [0.7, 0.72, 0.68], { shape: 'cyl', mat: 'metal' });
+    for (const m of Dr.missiles) this.missilePart(P, m);
+  }
+  missilePart(P, m) {
+    P(m.p, [Math.asin(-m.d[1]), Math.atan2(m.d[0], m.d[2]), 0], [0.08, 0.08, 0.55], [0.75, 0.75, 0.72], { shape: 'cyl', mat: 'metal' });
+    for (let k = 1; k < 5; k++) P([m.p[0] - m.d[0] * k * 1.1, m.p[1] - m.d[1] * k * 1.1, m.p[2] - m.d[2] * k * 1.1], [0, 0, 0], [0.2 + k * 0.12, 0.2 + k * 0.12, 0.2 + k * 0.12], k === 1 ? [1, 0.75, 0.35] : [0.8, 0.8, 0.8], { shape: 'sphere', alpha: k === 1 ? 0.9 : 0.35 - k * 0.06, em: k === 1 ? 1 : 0 });
+  }
   supportTick(dt) {
     const S = this.S, H = this.heli, Hd = this.horde;
     this.artyCd = Math.max(0, (this.artyCd || 0) - dt); this.casCd = Math.max(0, (this.casCd || 0) - dt);
@@ -419,6 +578,7 @@ export class HeliGame {
   weaponsTick(dt) {
     const S = this.S, H = this.heli;
     this.supportTick(dt);
+    this.droneTick(dt);
     // mines: fall, settle, arm, wait
     if (this.mines) for (let i = this.mines.length - 1; i >= 0; i--) {
       const m = this.mines[i], g = this.groundAt(m.pos[0], m.pos[2]);
@@ -728,6 +888,7 @@ export class HeliGame {
           <div class="da-meter" data-da="hpm" style="--c:#7dff9a">CHOPPER<i></i></div>
           <div class="da-meter" data-da="heatm" style="--c:#ffcf3a">GUN HEAT<i></i></div>
           <div class="da-meter hidden" data-da="boostm" style="--c:#8fd0ff">AFTERBURNER<i></i></div>
+          <div class="da-meter hidden" data-da="dronem" style="--c:#c8a2ff">DRONE <b data-da="dronetxt"></b><i></i></div>
         </div>
         <div class="da-status" data-da="status"></div>
         <div class="da-acts" data-da="acts"></div>
@@ -1024,7 +1185,7 @@ export class HeliGame {
     }
     this.hp = S.hp; this.fuel = Math.max(this.fuel ?? S.fuel, S.fuel);
     this.heat = 0; this.overT = 0; this.gunT = 0; this.spinV = 0; this.flashT = 0;
-    this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.wireLeft = S.wire || 0; this.rocketT = 0; this.rocketRegen = 0; this.rocketSide = 0;
+    this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.wireLeft = S.wire || 0; this.droneReset(); this.rocketT = 0; this.rocketRegen = 0; this.rocketSide = 0;
     this.gunCam = false; this.canvas.style.filter = ''; if (this.horde) this.horde.ir = false; this.gsRearm();
     this.bombs = S.bombs; this.bombT = 0;
     this.siren = 0; this.raid = this.raid || null;
@@ -1131,8 +1292,9 @@ export class HeliGame {
     const live = this.mode === 'fly';
     if (dt > 0) {
       this.run.t += dt;
-      const ctrl = live && !this.panel;
+      const ctrl = live && !this.panel && !(this.drone && this.drone.ctl);   // (flying the drone: the helicopter hovers on its own)
       const k = (c) => (ctrl && this.key(c) ? 1 : 0);
+      if (this.drone && this.drone.ctl && !H.contacts) { const f = Math.exp(-0.9 * dt); H.vel[0] *= f; H.vel[2] *= f; H.vel[1] *= f; }
       const ctl = {
         coll: H.dead || this.gunCam ? 0 : k('KeyW') - k('KeyS'), yaw: this.gunCam ? 0 : k('KeyA') - k('KeyD'),
         mx: ctrl && this.locked && !this.gunCam ? this.mx : 0, my: ctrl && this.locked && !this.gunCam ? this.my : 0,
@@ -1408,6 +1570,8 @@ export class HeliGame {
 
   weapons(dt) {
     const S = this.S, G = S.gun;
+    if (this.hit('Digit0')) this.droneKey();
+    if (this.drone && this.drone.ctl) { this.droneInput(dt); this.weaponsTick(dt); return; }
     if (S.gunship && this.hit('KeyG')) this.toggleGunship();
     if (this.gunCam) { this.gunshipTick(dt); if (this.hit('KeyM')) { this.bigMap = !this.bigMap; this.$('bigmap').classList.toggle('hidden', !this.bigMap); } return; }
     const firing = (this.btn.has(0) || this.clk.has(0) || this.key('KeyF')) && this.locked;
@@ -2165,7 +2329,7 @@ export class HeliGame {
       if (!f.fuelOnly) {
         acts.push(['Digit2', '2', this.hp >= S.hp ? 'NO DAMAGE' : this.svc === 'fix' ? `REPAIRING ${pct(this.hp / S.hp)}` : `REPAIR (${pct(this.hp / S.hp)})`, () => { this.svc = 'fix'; this.snd.click?.(1800, 0.3); }, this.hp >= S.hp]);
         const full = this.rockets >= S.rockets && this.bombs >= S.bombs && this.heat <= 0 && this.beaconsLeft >= S.beacons && this.flaresLeft >= S.flares && this.gsFull();
-        acts.push(['Digit3', '3', full ? 'ARMED' : 'REARM', () => { this.gsRearm(); this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.wireLeft = S.wire || 0; this.bombs = S.bombs; this.beaconsLeft = S.beacons; this.flaresLeft = S.flares; this.heat = 0; this.overT = 0; this.snd.magIn?.(); setTimeout(() => this.snd.bolt?.(), 200); this.feed('REARMED', 'g'); }, full]);
+        acts.push(['Digit3', '3', full ? 'ARMED' : 'REARM', () => { this.gsRearm(); this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.wireLeft = S.wire || 0; this.droneReset(); this.bombs = S.bombs; this.beaconsLeft = S.beacons; this.flaresLeft = S.flares; this.heat = 0; this.overT = 0; this.snd.magIn?.(); setTimeout(() => this.snd.bolt?.(), 200); this.feed('REARMED', 'g'); }, full]);
         acts.push(['KeyH', 'H', 'HANGAR', () => { this.session.fob = f; this.toHangar(); }, true]);
         acts.push(['KeyT', 'T', 'TEAM', () => this.openTeam(), true]);
       }
@@ -3636,7 +3800,7 @@ export class HeliGame {
     this.story = null;
     this.hp = S.hp; this.fuel = S.fuel;
     this.heat = 0; this.overT = 0; this.gunT = 0; this.spinV = 0; this.flashT = 0;
-    this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.wireLeft = S.wire || 0; this.rocketT = 0; this.rocketRegen = 0; this.rocketSide = 0;
+    this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.wireLeft = S.wire || 0; this.droneReset(); this.rocketT = 0; this.rocketRegen = 0; this.rocketSide = 0;
     this.bombs = S.bombs; this.bombT = 0; this.siren = 0; this.raid = null; this.riders = 0; this.gsRearm(); this.gunCam = false;
     this.shield = 0; this.shieldHit = 0; this.shieldT = 0; this.flaresLeft = S.flares; this.flareRegen = 0; this.beaconsLeft = S.beacons; this.beacons = []; this.mag = []; this.beams = [];
     this.mines = []; this.shots = []; this.tracers = []; this.blasts = []; this.fires = []; this.runners = []; this.splats = [];
@@ -3755,7 +3919,7 @@ export class HeliGame {
     const S = this.S, sp0 = this.spawnFor(S, this.client.pad || 0);
     this.heli = new Chopper();
     this.heli.reset(sp0.pos, sp0.yaw, S);
-    this.hp = S.hp; this.fuel = S.fuel; this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.wireLeft = S.wire || 0; this.bombs = S.bombs; this.suppressUsed = false; this.camEye = null;
+    this.hp = S.hp; this.fuel = S.fuel; this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.wireLeft = S.wire || 0; this.droneReset(); this.bombs = S.bombs; this.suppressUsed = false; this.camEye = null;
     this.feed('BACK ON THE PAD · GOOD AS NEW', 'g');
   }
   // what a wingman can do where they are: fuel and fix at a base, pick people up off roofs, drop them at a base
@@ -3786,7 +3950,7 @@ export class HeliGame {
       acts.push(['Digit1', '1', this.fuel >= S.fuel - 0.5 ? 'FUEL FULL' : `REFUEL (${pct(this.fuel / S.fuel)})`, () => { this.svc = 'fuel'; }, this.fuel >= S.fuel - 0.5]);
       acts.push(['Digit2', '2', this.hp >= S.hp ? 'NO DAMAGE' : `REPAIR (${pct(this.hp / S.hp)})`, () => { this.svc = 'fix'; }, this.hp >= S.hp]);
       const full = this.rockets >= S.rockets && this.bombs >= S.bombs;
-      acts.push(['Digit3', '3', full ? 'ARMED' : 'REARM', () => { this.gsRearm(); this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.wireLeft = S.wire || 0; this.bombs = S.bombs; this.beaconsLeft = S.beacons; this.flaresLeft = S.flares; this.heat = 0; this.overT = 0; this.snd.magIn?.(); this.feed('REARMED', 'g'); }, full]);
+      acts.push(['Digit3', '3', full ? 'ARMED' : 'REARM', () => { this.gsRearm(); this.rockets = S.rockets; this.minesLeft = S.mines || 0; this.wireLeft = S.wire || 0; this.droneReset(); this.bombs = S.bombs; this.beaconsLeft = S.beacons; this.flaresLeft = S.flares; this.heat = 0; this.overT = 0; this.snd.magIn?.(); this.feed('REARMED', 'g'); }, full]);
       acts.push(['KeyH', 'H', 'HANGAR', () => { if (this.riders > 0) { cl.tr.send({ k: 'drop', n: this.riders }); this.riders = 0; } this.toHangar(); }, true]);
     }
     if (!f || f.wrecked) this.svc = null;
@@ -3898,7 +4062,16 @@ export class HeliGame {
       this.eye = eye;
       this.fovDeg = [44, 22, 10, 5][g.zoom];
     } else this.fovDeg = 64;
-    if (this.gunCam) { /* aimed above */ } else if (this.camMode === 3) {
+    const Dr = this.drone, onDrone = !!(Dr && Dr.ctl && (Dr.state === 'fly' || Dr.state === 'fall'));
+    this.camEff = onDrone ? 0 : this.camMode;
+    if (onDrone) {
+      // flying the drone: a chase camera just behind and above it, looking where it looks
+      const lk = [Math.cos(Dr.pitch) * Math.sin(Dr.yaw), Math.sin(Dr.pitch), Math.cos(Dr.pitch) * Math.cos(Dr.yaw)];
+      eye = [Dr.p[0] - lk[0] * 3.2, Dr.p[1] - lk[1] * 3.2 + 0.9, Dr.p[2] - lk[2] * 3.2];
+      eye[1] = Math.max(eye[1], this.terrain.heightAt(eye[0], eye[2]) + 0.5, WATER + 0.5);
+      look = lk; this.camEye = null; this.camLook = null;
+      this.fovDeg = Dr.zoom ? 26 : 70;
+    } else if (this.gunCam) { /* aimed above */ } else if (this.camMode === 3) {
       // in the pilot's seat: look out along the nose; the dash and the canopy frame are drawn over the top
       eye = H.toWorld(seatFor(this.save.heli));
       const nf = H.toWorld([0, -0.12, -10]);
@@ -3925,7 +4098,7 @@ export class HeliGame {
     }
     if (this.shake > 0) { const s = this.shake * 0.5; eye = eye.map((c) => c + (Math.random() - 0.5) * s); }
     this.eye = eye;
-    const roll = this.gunCam ? 0 : this.camMode >= 2 ? H.rollL : H.rollL * 0.3;
+    const roll = this.gunCam || onDrone ? 0 : this.camMode >= 2 ? H.rollL : H.rollL * 0.3;
     const S = this.S, s = this.save;
     const fr = this.coop ? [...this.coop.friends.values()] : [];
     const st = {
@@ -3943,7 +4116,7 @@ export class HeliGame {
     };
     let parts;
     if (this.mode === 'down') parts = [];
-    else if (this.camMode === 3) {
+    else if (this.camEff === 3) {
       // in the seat: the cockpit around you, plus the outside of your own aircraft (nose, wings, rotor, engines, guns)
       // so you see the real thing through the glass. The skin you're sitting inside is see-through from in here,
       // and anything right next to your head (your own seat, your own body) is left out.
@@ -4082,8 +4255,9 @@ export class HeliGame {
         P([x + ox * c, y + 1.45 - Math.cos(a) * 0.3, z - ox * sn], [0, yaw, sd * a], [0.12, 0.6, 0.12], sh, { shape: 0.04 });
       }
     };
-    // support: the wire, jets, the smoke on an artillery target
+    // support: the drone, the wire, jets, the smoke on an artillery target
     if (!client) {
+      this.droneParts(P);
       for (const w of this.wires || []) {
         const y = w.y + (w.fall > 0 ? w.fall * 12 : 0);
         for (let k = 0; k < 10; k++) {
@@ -4999,7 +5173,10 @@ export class HeliGame {
     this.markers([...list.filter((m) => !m.fob || Math.hypot(m.p[0] - H.pos[0], m.p[2] - H.pos[2]) < 900), ...nearLoot], H.pos, extra);
     this.eventsList(list.filter((m) => !m.fob), H.pos);
     const zr = Math.max([150, 450, 600][S.flir || 0], S.drones ? 650 : 0, S.tpod === 2 ? 900 : 0);
-    this.minimap(H.pos, H.heading, [...list, ...loots.filter((m) => m.text !== 'RAIDED')], this.horde.list.filter((z) => Math.abs(z.x - H.pos[0]) < zr && Math.abs(z.z - H.pos[2]) < zr));
+    const Dz = this.drone && this.drone.state === 'fly' && S.dr && S.dr.cam ? this.drone : null, dzr = Dz ? [0, 300, 500][S.dr.cam] : 0;
+    if (Dz) list.push({ p: [Dz.p[0], Dz.p[1], Dz.p[2]], col: '#c8a2ff', icon: '⌖', text: 'DRONE', sub: '', friend: true });
+    this.minimap(H.pos, H.heading, [...list, ...loots.filter((m) => m.text !== 'RAIDED')], this.horde.list.filter((z) => (Math.abs(z.x - H.pos[0]) < zr && Math.abs(z.z - H.pos[2]) < zr) || (Dz && Math.abs(z.x - Dz.p[0]) < dzr && Math.abs(z.z - Dz.p[2]) < dzr)));
+    this.droneHud();
     this.bossBar(this.bossNear(H.pos));
     this.raidPanel();
     const setM = (id, p, hot) => { const m = this.$(id); m.style.setProperty('--p', clamp(p, 0, 1).toFixed(3)); m.classList.toggle('hot', !!hot); };
@@ -5188,7 +5365,7 @@ export class HeliGame {
     if (this.mode !== 'hangar' && this.wxv) fog *= this.wxv.fog;
     const aspect = r.resize();
     const vfov = ((this.fovDeg || 64) * Math.PI) / 180;
-    perspective(this.proj, vfov, aspect, this.camMode === 3 && this.mode !== 'hangar' && !this.gunCam ? 0.22 : 0.5, this.mode === 'hangar' ? 1100 : 4200);
+    perspective(this.proj, vfov, aspect, (this.camEff ?? this.camMode) === 3 && this.mode !== 'hangar' && !this.gunCam ? 0.22 : 0.5, this.mode === 'hangar' ? 1100 : 4200);
     lookDir(this.view, eye, fwd, [0, 1, 0], roll);
     mul(this.vp, this.proj, this.view);
     r.setStudio(null); r.setRoom(null); r.setUnder(false); r.setRim(null);

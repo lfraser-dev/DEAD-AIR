@@ -356,6 +356,44 @@ export const SLOTS = [
     { n: 'WIRE ROLLS', cost: 1400, d: 'Press 9 to drop a big coil of razor wire under you. Anything walking through it slows to a crawl and gets cut up. Two rolls, more at a base.' },
     { n: 'WIRE + BARRIERS', cost: 3600, d: 'Four rolls, each one wider and backed with sandbag barriers: they barely move in it.' },
   ] },
+  // ---- THE DRONE: its own kit. Nothing from the helicopter carries over to it, and nothing it has helps the helicopter.
+  // It always has a 2-minute battery and a 750 m radio range; it hangs on one of your pylons (30% fewer rockets and bombs).
+  { id: 'drone', only: 'heli', name: 'DRONE', icon: '⌖', tiers: [
+    { n: 'NONE', cost: 0, d: 'No drone. All your pylons carry weapons.' },
+    { n: 'SCOUT QUAD', cost: 2500, d: 'A small quadcopter with a camera. Press 0 to launch it and fly it yourself while your helicopter hovers on its own. No weapons: it scouts. 2-minute battery, 750 m range. Takes a pylon: 30% fewer rockets and bombs.' },
+    { n: 'STRIKE QUAD', cost: 6000, d: 'A bigger quad that carries 2 small missiles. CLICK to fire where you\'re looking. Same battery and range.' },
+    { n: 'HEAVY HEXACOPTER', cost: 11000, d: 'Six rotors, tougher, and 4 missiles. A bit slower.' },
+  ] },
+  { id: 'dmis', only: 'heli', name: 'DRONE WARHEADS', icon: '⌖', tiers: [
+    { n: 'STANDARD', cost: 0, d: 'Small blast missiles.' },
+    { n: 'FRAG SLEEVE', cost: 2200, d: 'A fragmentation sleeve round the warhead: 50% bigger blast.' },
+    { n: 'HEAVY HE', cost: 5200, d: 'A heavier high-explosive charge: bigger blast and nearly double the damage.' },
+  ] },
+  { id: 'dmag', only: 'heli', name: 'DRONE RACKS', icon: '⌖', tiers: [
+    { n: 'STANDARD', cost: 0, d: 'The missiles it comes with.' },
+    { n: '+1 MISSILE', cost: 2600, d: 'One more missile on a strike drone.' },
+    { n: '+2 MISSILES', cost: 5800, d: 'Two more missiles on a strike drone.' },
+  ] },
+  { id: 'darm', only: 'heli', name: 'DRONE ARMOUR', icon: '⌖', tiers: [
+    { n: 'BARE FRAME', cost: 0, d: 'Fragile: a couple of swipes, or one bump into a wall, and it\'s wrecked.' },
+    { n: 'CARBON SHELL', cost: 1800, d: 'Twice as tough.' },
+    { n: 'PROP GUARDS + KEVLAR', cost: 4200, d: 'Three times as tough, and walls only knock it about.' },
+  ] },
+  { id: 'dmot', only: 'heli', name: 'DRONE MOTORS', icon: '⌖', tiers: [
+    { n: 'STOCK', cost: 0, d: 'About 80 km/h.' },
+    { n: 'RACING MOTORS', cost: 1600, d: '25% faster.' },
+    { n: 'HIGH-TORQUE', cost: 3800, d: '50% faster, and it climbs like a rocket.' },
+  ] },
+  { id: 'dchg', only: 'heli', name: 'DRONE CHARGER', icon: '⌖', tiers: [
+    { n: 'STANDARD', cost: 0, d: 'Back in the helicopter, a flat battery takes a minute to charge (and the missiles reload as it charges).' },
+    { n: 'FAST CHARGER', cost: 1500, d: '35 seconds.' },
+    { n: 'HOT-SWAP PACKS', cost: 3600, d: 'The crew swap the battery: 15 seconds.' },
+  ] },
+  { id: 'dcam', only: 'heli', name: 'DRONE CAMERA', icon: '⌖', tiers: [
+    { n: 'DAY CAMERA', cost: 0, d: 'A plain camera.' },
+    { n: 'THERMAL', cost: 1400, d: 'Every zombie within 300 m of the drone shows on your minimap.' },
+    { n: 'THERMAL + ZOOM', cost: 3200, d: '500 m on the map, and RIGHT CLICK zooms the drone camera in.' },
+  ] },
   { id: 'wash', only: 'heli', name: 'ROTOR WASH', icon: '≋', tiers: [
     { n: 'STOCK', cost: 0, d: 'The wind off the rotor just blows dust about.' },
     { n: 'WASH DEFLECTORS', cost: 1800, d: 'Vanes that point the downwash at the ground: hover under 10 m and the dead under you get blown off their feet.' },
@@ -711,6 +749,17 @@ export function statsFor(eq0, kind = 'warhorse') {
   if (HK.gunMul) S.gun = { ...S.gun, dmg: Math.round(S.gun.dmg * HK.gunMul) };
   if (HK.rocketMul) S.rockets = Math.round(S.rockets * HK.rocketMul);
   if ((HK.cap.door ?? 9) === 0) S.gunners = 0;
+  // the drone: its own numbers, from its own upgrades only
+  S.drone = v('drone', 3);
+  if (S.drone) {
+    const dt = S.drone, dm = v('dmis', 2);
+    S.dr = {
+      tier: dt, mis: dt >= 2 ? [0, 0, 2, 4][dt] + v('dmag', 2) : 0, hp: [0, 25, 35, 50][dt] * [1, 2, 3][v('darm', 2)], tough: v('darm', 2) >= 2,
+      spd: [0, 22, 21, 19][dt] * [1, 1.25, 1.5][v('dmot', 2)], climb: [8, 10, 14][v('dmot', 2)], charge: [60, 35, 15][v('dchg', 2)], cam: v('dcam', 2),
+      dmg: [450, 450, 800][dm], rad: [5, 7.5, 8.5][dm], bat: 120, range: 750,
+    };
+    S.rockets = Math.floor(S.rockets * 0.7); S.bombs = Math.floor(S.bombs * 0.7);   // it takes up a pylon
+  }
   return S;
 }
 // 0..1 bars for the hangar
