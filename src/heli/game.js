@@ -313,11 +313,14 @@ export class HeliGame {
     if ((this.casCd || 0) > 0) { this.feed(`AIR SUPPORT REARMING · ${Math.ceil(this.casCd)}s`, 'y'); return; }
     const f = H.fwd, l = Math.hypot(f[0], f[2]) || 1, d = [-f[0] / l, 0, -f[2] / l];   // (the nose points down -fwd's way? use the camera heading)
     const hd = this.heli.heading, dir = [-Math.sin(hd), 0, -Math.cos(hd)];
-    const a = this.aimPoint(), s0 = a && a.p && Math.hypot(a.p[0] - H.pos[0], a.p[2] - H.pos[2]) < 400 ? a.p : [H.pos[0] + dir[0] * 40, 0, H.pos[2] + dir[2] * 40];
+    // the spot you mark is the MIDDLE of the gun run: it starts 100 m short of it and ends 100 m past it
+    const a = this.aimPoint(), mk = a && a.p && Math.hypot(a.p[0] - H.pos[0], a.p[2] - H.pos[2]) < 500 ? a.p : [H.pos[0] + dir[0] * 140, 0, H.pos[2] + dir[2] * 140];
+    const s0 = [mk[0] - dir[0] * 100, 0, mk[2] - dir[2] * 100];
+    this.casMark = { x: mk[0], z: mk[2], t: 12 };
     this.casCd = S.cas >= 2 ? 70 : 90;
     this.jets = this.jets || [];
     for (let k = 0; k < (S.cas >= 2 ? 2 : 1); k++) this.jets.push({ t: -k * 3.5, dir, s0: [s0[0], s0[2]], len: 200, fired: 0, bomb: k === 1, gunT: 0 });
-    this.feed(S.cas >= 2 ? 'TWO JETS INBOUND · GUN RUN STRAIGHT AHEAD OF YOU' : 'JET INBOUND · GUN RUN STRAIGHT AHEAD OF YOU', 'r');
+    this.feed(S.cas >= 2 ? 'TWO JETS INBOUND · GUN RUN CENTRED ON YOUR MARK' : 'JET INBOUND · GUN RUN CENTRED ON YOUR MARK', 'r');
     this.snd.click?.(900, 0.3);
     void d;
   }
@@ -352,6 +355,7 @@ export class HeliGame {
       this.arty = this.arty.filter((a) => !a.done);
     }
     if (this.artyMark && (this.artyMark.t -= dt) <= 0) this.artyMark = null;
+    if (this.casMark && (this.casMark.t -= dt) <= 0) this.casMark = null;
     // jets
     if (this.jets && this.jets.length) {
       for (const j of this.jets) {
@@ -374,9 +378,9 @@ export class HeliGame {
           }
           if (this.t - (this.brrtT || 0) > 0.12) { this.brrtT = this.t; this.snd.burst?.(0.12, 260, 0.45, 'lowpass', 0.6); }
         }
-        if (j.bomb && !j.dropped && along > j.len - 10) {
+        if (j.bomb && !j.dropped && along > j.len / 2 - 40) {
           j.dropped = true;
-          for (let k = 0; k < 6; k++) { const px = j.s0[0] + j.dir[0] * (j.len + 10 + k * 7) + (Math.random() - 0.5) * 14, pz = j.s0[1] + j.dir[2] * (j.len + 10 + k * 7) + (Math.random() - 0.5) * 14; (this.arty = this.arty || []).push({ x: px, z: pz, t: 1.2 + k * 0.12, big: false, whistle: true }); }
+          for (let k = 0; k < 6; k++) { const px = j.s0[0] + j.dir[0] * (j.len / 2 - 15 + k * 6) + (Math.random() - 0.5) * 14, pz = j.s0[1] + j.dir[2] * (j.len / 2 - 15 + k * 6) + (Math.random() - 0.5) * 14; (this.arty = this.arty || []).push({ x: px, z: pz, t: 1.2 + k * 0.12, big: false, whistle: true }); }
         }
         if (along > j.len + 700) j.done = true;
       }
@@ -4097,6 +4101,7 @@ export class HeliGame {
         P(L2(0, 0.7, 4.5), [0, yaw, 0], [0.8, 0.6, 1.6], [0.12, 0.15, 0.18], { shape: 'sphere', mat: 'glass' });
         if (j.fired > 0 && j.fired < j.len) P(L2(0, -0.4, 7.4), [0, 0, 0], [1, 1, 1], [1, 0.8, 0.4], { em: 1, shape: 'sphere', alpha: 0.9 });
       }
+      for (const m of [this.casMark].filter(Boolean)) { const y = this.groundAt(m.x, m.z); for (let k = 0; k < 4; k++) P([m.x + Math.sin(this.t + k) * 0.6, y + 1 + k * 2.4, m.z], [0, 0, 0], [1.2 + k * 0.9, 1.2 + k * 0.9, 1.2 + k * 0.9], [0.9, 0.15, 0.1], { shape: 'sphere', alpha: 0.45 - k * 0.09 }); }
       if (this.artyMark) { const m = this.artyMark, y = this.groundAt(m.x, m.z); for (let k = 0; k < 4; k++) P([m.x + Math.sin(this.t + k) * 0.6, y + 1 + k * 2.4, m.z], [0, 0, 0], [1.2 + k * 0.9, 1.2 + k * 0.9, 1.2 + k * 0.9], [0.9, 0.15, 0.1], { shape: 'sphere', alpha: 0.45 - k * 0.09 }); }
     }
     // the train and the cruise ship

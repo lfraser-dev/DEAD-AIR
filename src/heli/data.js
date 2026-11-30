@@ -348,8 +348,8 @@ export const SLOTS = [
   ] },
   { id: 'cas', name: 'AIR SUPPORT', icon: '✈', tiers: [
     { n: 'NONE', cost: 0, d: 'You\'re on your own up here.' },
-    { n: 'STRAFING RUN', cost: 3800, d: 'Press 8: a ground-attack jet screams in low and rakes a 200 m line straight ahead of your nose with its 30 mm cannon. Ready again after 90 seconds.' },
-    { n: 'TWO-SHIP', cost: 8500, d: 'Two jets, one after the other, and the second one drops a cluster bomb at the end of its run. Ready again after 70 seconds.' },
+    { n: 'STRAFING RUN', cost: 3800, d: 'Press 8: a ground-attack jet screams in low and rakes a 200 m line with its 30 mm cannon. The spot your gun sight points at is the middle of the run. Ready again after 90 seconds.' },
+    { n: 'TWO-SHIP', cost: 8500, d: 'Two jets, one after the other, and the second one drops a cluster bomb right on your mark. Ready again after 70 seconds.' },
   ] },
   { id: 'wire', name: 'RAZOR WIRE', icon: '⌇', tiers: [
     { n: 'NONE', cost: 0, d: 'Nothing to slow them down.' },
