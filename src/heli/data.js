@@ -356,11 +356,6 @@ export const SLOTS = [
     { n: 'WIRE ROLLS', cost: 1400, d: 'Press 9 to drop a big coil of razor wire under you. Anything walking through it slows to a crawl and gets cut up. Two rolls, more at a base.' },
     { n: 'WIRE + BARRIERS', cost: 3600, d: 'Four rolls, each one wider and backed with sandbag barriers: they barely move in it.' },
   ] },
-  { id: 'ball', only: 'heli', name: 'WRECKING BALL', icon: '●', tiers: [
-    { n: 'NONE', cost: 0, d: 'Nothing on the end of the line.' },
-    { n: '1-TONNE BALL', cost: 3000, d: 'A demolition ball on a 14 m cable. Press 0 to let it down: swing it through the crowds and it flattens whatever it hits. The faster it swings, the harder it hits. Press 0 again to wind it in.' },
-    { n: '3-TONNE BALL', cost: 7000, d: 'A bigger, heavier ball on an 18 m cable: knocks down three times as many, but you feel it swinging.' },
-  ] },
   { id: 'wash', only: 'heli', name: 'ROTOR WASH', icon: '≋', tiers: [
     { n: 'STOCK', cost: 0, d: 'The wind off the rotor just blows dust about.' },
     { n: 'WASH DEFLECTORS', cost: 1800, d: 'Vanes that point the downwash at the ground: hover under 10 m and the dead under you get blown off their feet.' },
@@ -608,6 +603,7 @@ export function loadSave() {
     s.refundPending = true;
   }
   // the bomb sight is gone too: its scrap comes back
+  if (!s.refund8) { s.refund8 = true; const b = s.own && s.own.ball; if (b) { const r = b >= 2 ? 10000 : 3000; s.scrap = (s.scrap || 0) + r; s.refundMsg = (s.refundMsg || 0) + r; s.refundPending = true; } }
   if (!s.refund7) { s.refund7 = true; if (s.own && s.own.ccip) { s.scrap = (s.scrap || 0) + 900; s.refundMsg = (s.refundMsg || 0) + 900; s.refundPending = true; } }
   // the flamethrower and crew grenades are gone: their scrap comes back
   if (!s.refund6) {
@@ -676,7 +672,7 @@ export function statsFor(eq0, kind = 'warhorse') {
     cooling: v('cooling', 2), hover: v('hover', 2), gpws: v('hover', 2) === 2, crash: v('crash', 2),
     crewMax: [2, 3, 4, 4][v('cabin', 3)],
     pods: v('pods', 2), sniper: v('sniper', 2),
-    arty: v('arty', 2), cas: v('cas', 2), wire: [0, 2, 4][v('wire', 2)], wireLvl: v('wire', 2), ball: v('ball', 2), wash: v('wash', 2),
+    arty: v('arty', 2), cas: v('cas', 2), wire: [0, 2, 4][v('wire', 2)], wireLvl: v('wire', 2), wash: v('wash', 2),
   };
   // the extra upgrades
   const br = v('barrel', 3), wh = v('warhead', 3);
