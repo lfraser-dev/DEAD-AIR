@@ -357,10 +357,10 @@ export const SLOTS = [
     { n: 'WIRE + BARRIERS', cost: 3600, d: 'Four rolls, each one wider and backed with sandbag barriers: they barely move in it.' },
   ] },
   // ---- THE DRONE: its own kit. Nothing from the helicopter carries over to it, and nothing it has helps the helicopter.
-  // It always has a 2-minute battery and a 750 m radio range; it hangs on one of your pylons (30% fewer rockets and bombs).
+  // It always has a 2-minute battery and a 750 m radio range; it hangs where your rockets or your bombs would go (you pick which).
   { id: 'drone', only: 'heli', name: 'DRONE', icon: '⌖', tiers: [
     { n: 'NONE', cost: 0, d: 'No drone. All your pylons carry weapons.' },
-    { n: 'SCOUT QUAD', cost: 2500, d: 'A small quadcopter with a camera. Press 0 to launch it and fly it yourself while your helicopter hovers on its own. No weapons: it scouts. 2-minute battery, 750 m range. Takes a pylon: 30% fewer rockets and bombs.' },
+    { n: 'SCOUT QUAD', cost: 2500, d: 'A small quadcopter with a camera. Press 0 to launch it and fly it yourself while your helicopter hovers on its own. No weapons: it scouts. 2-minute battery, 750 m range. It hangs where your rockets OR your bombs go (you choose which in the hangar).' },
     { n: 'STRIKE QUAD', cost: 6000, d: 'A bigger quad that carries 2 small missiles. CLICK to fire where you\'re looking. Same battery and range.' },
     { n: 'HEAVY HEXACOPTER', cost: 11000, d: 'Six rotors, tougher, and 4 missiles. A bit slower.' },
   ] },
@@ -618,9 +618,12 @@ export const BEDS = [40, 150, 500];
 export function baseCut(save, heli) { const w = (save.base && save.base.works) || 0; return heli ? [1, 1, 0.85][w] : [1, 0.9, 0.8][w]; }
 
 const KEY = 'semifinals.deadair';
+// which weapon the drone replaces (the player picks in the hangar; loadSave keeps it in step with the save)
+export const PREF = { dronePylon: 'rockets' };
 export function loadSave() {
   const s = { scrap: 0, own: {}, eq: {}, paints: ['olive', 'night'], paint: 'olive', camos: ['none'], camo: 'none', noses: ['none'], nose: 'none', tails: ['none'], tailArt: 'none', num: 10 + Math.floor(Math.random() * 90), flight: 'easy', invert: false, sens: 1, best: 0, runs: 0, titans: 0, rescued: 0, crew: [], pool: [], events: 0, name: '' };
   try { Object.assign(s, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* ignore */ }
+  PREF.dronePylon = s.dronePylon === 'bombs' ? 'bombs' : 'rockets';
   // the belly turret, the tail gun and electric skids are gone: give back everything that was spent on them
   if (!s.refund2) {
     const spent = { turret: [0, 800, 2500], tail: [0, 900, 2900] };
@@ -758,7 +761,8 @@ export function statsFor(eq0, kind = 'warhorse') {
       spd: [0, 22, 21, 19][dt] * [1, 1.25, 1.5][v('dmot', 2)], climb: [8, 10, 14][v('dmot', 2)], charge: [60, 35, 15][v('dchg', 2)], cam: v('dcam', 2),
       dmg: [450, 450, 800][dm], rad: [5, 7.5, 8.5][dm], bat: 120, range: 750,
     };
-    S.rockets = Math.floor(S.rockets * 0.7); S.bombs = Math.floor(S.bombs * 0.7);   // it takes up a pylon
+    S.dronePylon = PREF.dronePylon === 'bombs' ? 'bombs' : 'rockets';
+    if (S.dronePylon === 'bombs') S.bombs = 0; else S.rockets = 0;   // it hangs where those were: you choose which (hangar, DRONE)
   }
   return S;
 }

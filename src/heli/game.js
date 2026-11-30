@@ -22,7 +22,7 @@ import { Career, RANKS, MEDALS, rankOf } from './career.js';
 import { Ground, VEH, VEH_IDS, vehParts, canSling } from './ground.js';
 import { IronsideEv } from './events.js';
 import { Train, Ship } from './transport.js';
-import { MODEL, SLOTS, SLOT, PAINTS, PAINT, HELIS, HELI_IDS, capEq, slotFits, loadSave, saveSave, statsFor, bars, CAMOS, CAMO, NOSEART, TAILART, TIPS, TRIMS, TINTS, BASE, BEDS, baseCut } from './data.js';
+import { MODEL, SLOTS, SLOT, PAINTS, PAINT, HELIS, HELI_IDS, capEq, slotFits, loadSave, saveSave, statsFor, PREF, bars, CAMOS, CAMO, NOSEART, TAILART, TIPS, TRIMS, TINTS, BASE, BEDS, baseCut } from './data.js';
 import { Story, CHAPTERS } from './story.js';
 import { Music } from './music.js';
 import { Director, crateParts, wreckParts, convoyParts, BOSSES, CARS } from './events.js';
@@ -1027,6 +1027,13 @@ export class HeliGame {
         tiers.append(b);
       }
     } else if (this.sel !== 'all') {
+      if (this.sel === 'drone') {
+        // the drone hangs where one kind of weapon goes: pick which one it replaces
+        const pick = s.dronePylon === 'bombs' ? 'bombs' : 'rockets';
+        const row = el(`<div style="display:flex;gap:6px;align-items:center;margin:0 0 8px;font-size:12px"><span style="opacity:.8">THE DRONE REPLACES YOUR</span>${['rockets', 'bombs'].map((k) => `<button type="button" data-p="${k}" style="flex:1;padding:6px;border:1px solid ${pick === k ? '#c8a2ff' : '#555'};background:${pick === k ? 'rgba(120,80,200,.45)' : 'rgba(0,0,0,.35)'};color:#fff;font:inherit;cursor:pointer">${k === 'rockets' ? '🚀 ROCKETS' : '💣 BOMBS'}${pick === k ? ' ✓' : ''}</button>`).join('')}</div>`);
+        for (const b of row.querySelectorAll('button')) b.onclick = () => { s.dronePylon = b.dataset.p; PREF.dronePylon = s.dronePylon; saveSave(s); this.snd.click?.(2400, 0.2); this.renderHangar(); };
+        tiers.append(row);
+      }
       const sl = SLOT[this.sel], now = statsFor(s.eq, s.heli), top = sl.tiers.length - 1;
       sl.tiers.forEach((t0, i) => {
         const t = { ...t0, cost: this.price(t0.cost) };
