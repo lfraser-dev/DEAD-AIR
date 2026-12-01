@@ -835,20 +835,21 @@ export function chopperParts(eq, paint, st, H, kind = 'warhorse') {
     add('radar', [0, 2.3, 2.0], [0.3, st.t * 2.5, 0], [1.0, 0.45, 0.12], [0.85, 0.86, 0.84], { mat: 'paint', shape: 0.08 });
     if (eq.radar === 2) add('radar', [0, 2.62, 2.0], [0, 0, 0], [0.16, 0.16, 0.16], [1, 0.25, 0.15], { em: (st.t * 1.5) % 1 < 0.3 ? 1 : 0.2, shape: 'sphere' });
   }
-  // ---- the drone, folded up and clamped under the belly (gone while it's out flying)
+  // ---- the drone, folded up and clamped under the belly (gone while it's out flying): a slim quad, arms folded flat
   if (eq.drone && !st.droneOut) {
-    const dz = 0.4, dy = -1.42, big = eq.drone >= 3, DB = [0.3, 0.32, 0.28];
-    add('drone', [0, dy + 0.32, dz], [0, 0, 0], [0.12, 0.34, 0.12], GUNM, { mat: 'metal' });                           // the clamp
-    add('drone', [0, dy, dz], [0, 0, 0], [0.36, 0.16, big ? 0.78 : 0.62], DB, { shape: 0.35, mat: 'paint' });
-    add('drone', [0, dy + 0.115, dz - 0.04], [0, 0, 0], [0.24, 0.08, big ? 0.42 : 0.34], [0.07, 0.07, 0.08], { shape: 0.2, mat: 'rubber' });
-    add('drone', [0, dy - 0.12, dz - 0.26], [0, 0, 0], [0.15, 0.15, 0.15], [0.1, 0.1, 0.12], { shape: 'sphere', mat: 'glass' });
-    const arms = big ? 6 : 4;
-    for (let i = 0; i < arms; i++) {                                                                                   // arms folded back along the body
-      const sx = i % 2 ? 1 : -1, zz = dz - 0.25 + Math.floor(i / 2) * 0.3;
-      add('drone', [sx * 0.3, dy + 0.02, zz], [0, sx * 0.25, 0], [0.05, 0.04, 0.42], [0.1, 0.1, 0.11], { mat: 'metal' });
-      add('drone', [sx * 0.32, dy + 0.08, zz + 0.2], [0, 0, 0], [0.07, 0.08, 0.07], [0.1, 0.1, 0.11], { shape: 'cyl', mat: 'metal' });
+    const dz = 0.4, dy = -1.48, big = eq.drone >= 3, L0 = big ? 0.62 : 0.5, AL = big ? 0.62 : 0.5, GREY = [0.24, 0.25, 0.24], CARB = [0.06, 0.06, 0.065];
+    add('drone', [0, dy + 0.2, dz], [0, 0, 0], [0.06, 0.32, 0.06], GUNM, { mat: 'metal' });                            // the clamp
+    add('drone', [0, dy + 0.05, dz], [0, 0, 0], [0.2, 0.03, 0.2], GUNM, { mat: 'metal' });
+    add('drone', [0, dy, dz], [0, 0, 0], [0.13, 0.075, L0 * 0.62], GREY, { shape: 0.45, mat: 'paint' });
+    add('drone', [0, dy, dz + L0 * 0.36], [0, 0, 0], [0.1, 0.06, L0 * 0.22], GREY, { shape: 0.55, mat: 'paint' });
+    add('drone', [0, dy, dz - L0 * 0.36], [0, 0, 0], [0.1, 0.06, L0 * 0.2], GREY, { shape: 0.55, mat: 'paint' });
+    add('drone', [0, dy - 0.02, dz + L0 * 0.5], [0, 0, 0], [0.085, 0.085, 0.085], [0.12, 0.12, 0.13], { shape: 'sphere', mat: 'metal' });
+    for (let i = 0; i < (big ? 6 : 4); i++) {
+      const sx = i % 2 ? 1 : -1, fwd = i < 2, hz = (fwd ? 1 : -1) * L0 * 0.18 + (i >= 4 ? 0 : 0);
+      add('drone', [sx * 0.075, dy, dz + hz + (fwd ? AL / 2 : -AL / 2) * 0.98], [0, 0, 0], [0.022, 0.018, AL], CARB, { mat: 'paint' });
+      add('drone', [sx * 0.08, dy + 0.012, dz + hz + (fwd ? AL : -AL)], [0, 0, 0], [0.055, 0.05, 0.055], [0.18, 0.18, 0.19], { shape: 'cyl', mat: 'metal' });
     }
-    if (eq.drone >= 2) for (const sx of [-1, 1]) add('drone', [sx * 0.16, dy - 0.15, dz], [0, 0, 0], [0.06, 0.06, 0.5], [0.7, 0.72, 0.68], { shape: 'cyl', mat: 'metal' });
+    if (eq.drone >= 2) for (const sx of [-0.025, 0.025]) add('drone', [sx, dy - 0.065, dz], [0, 0, 0], [0.035, 0.035, 0.36], [0.42, 0.44, 0.38], { shape: 'cyl', mat: 'paint' });
   }
   // ---- brackets: any bolt-on kit that doesn't quite reach the airframe gets a metal bracket to it, so nothing floats.
   // Worked out once for each airframe and set of kit (with the helicopter at rest), then reused.

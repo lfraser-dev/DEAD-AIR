@@ -62,7 +62,7 @@ export class Drone {
   }
   get out() { return this.state !== 'dock' && this.state !== 'broken'; }
   get flying() { return this.state === 'fly' || this.state === 'launch'; }
-  dockPoint() { return this.g.heli.toWorld([0, -1.42, 0.4]); }
+  dockPoint() { return this.g.heli.toWorld([0, -1.48, 0.4]); }
   feed(t, c) { this.g.feed(t, c); }
 
   // ---- 0
@@ -114,7 +114,7 @@ export class Drone {
   fire() {
     const g = this.g;
     this.cd = 0.9; const side = this.mis % 2 ? 1 : -1; this.mis--;
-    const o = this.local(side * 0.3, -0.2, 0.05);
+    const o = this.local(side * 0.03, -0.09, 0.1);
     const tp = this.aimPoint() || [o[0], o[1] - 50, o[2]];
     this.missiles.push({ p: o, v: [this.v[0], this.v[1] - 1, this.v[2]], d: norm([tp[0] - o[0], tp[1] - o[1], tp[2] - o[2]]), tp, t: 0, puff: 0 });
     g.snd.burst?.(0.12, 600, 0.3, 'lowpass', 1);
@@ -192,7 +192,7 @@ export class Drone {
     // moving, and what it hits
     const old = this.p.slice();
     for (let i = 0; i < 3; i++) this.p[i] += v[i] * dt;
-    const gy = g.groundAt(this.p[0], this.p[2]), sp = Math.hypot(v[0], v[1], v[2]), r = this.D.tier >= 3 ? 0.9 : 0.7;
+    const gy = g.groundAt(this.p[0], this.p[2]), sp = Math.hypot(v[0], v[1], v[2]), r = this.D.tier >= 3 ? 0.65 : 0.55;
     const wall = g.world.firstOverlap([this.p[0] - r, this.p[1] - 0.15, this.p[2] - r], [this.p[0] + r, this.p[1] + 0.15, this.p[2] + r]);
     const water = this.p[1] < WATER + 0.2 && gy <= WATER + 0.2;
     if (wall || this.p[1] < gy + 0.25 || water) {
@@ -266,11 +266,11 @@ export class Drone {
     if (!(this.ctl && (this.state === 'fly' || this.state === 'launch' || this.state === 'fall'))) return null;
     const look = [Math.cos(this.look) * Math.sin(this.yaw), Math.sin(this.look), Math.cos(this.look) * Math.cos(this.yaw)];
     if (this.view === 2) {
-      const eye = [this.p[0] - look[0] * 4.2, this.p[1] - look[1] * 4.2 + 1.1, this.p[2] - look[2] * 4.2];
+      const eye = [this.p[0] - look[0] * 2.8, this.p[1] - look[1] * 2.8 + 0.7, this.p[2] - look[2] * 2.8];
       eye[1] = Math.max(eye[1], this.g.terrain.heightAt(eye[0], eye[2]) + 0.5, WATER + 0.5);
       return { eye, look, fov: this.zoom ? 24 : 70 };
     }
-    return { eye: this.local(0, -0.2, 0.42), look, fov: this.zoom ? 22 : 82 };
+    return { eye: this.local(0, -0.03, this.D.tier >= 3 ? 0.36 : 0.3), look, fov: this.zoom ? 22 : 82 };
   }
 
   // ---- the model
@@ -294,50 +294,59 @@ export class Drone {
     if (this.state === 'dock') return;                       // folded under the belly: chopper.js draws it there
     // ...and you don't see your own drone in FPV (just the tips of the front props at the top of the picture)
     const fpv = this.cam() && this.view !== 2;
-    const D = this.D, big = D.tier >= 3, arms = big ? 6 : 4, AL = big ? 0.95 : 0.72, PR = big ? 0.46 : 0.38;
+    const D = this.D, big = D.tier >= 3, arms = big ? 6 : 4;
+    // a slim military quad (think Skydio X10D / Anafi USA): a narrow tapered fuselage with the sensor gimbal in the nose,
+    // thin carbon arms off hinges at the corners, motor pods and long thin props, two antennas swept back off the rear
+    const L0 = big ? 0.62 : 0.5, AL = big ? 0.62 : 0.5, PR = big ? 0.34 : 0.3;
     const R = (a, b, c) => [this.tp + a, this.yaw + b, this.tr + c];
-    const BODY = [0.3, 0.32, 0.28], DARK = [0.07, 0.07, 0.08], MOT = [0.26, 0.26, 0.28], TAN = [0.5, 0.46, 0.36];
-    const B = (lx, ly, lz, s, col, o = {}) => P(this.local(lx, ly, lz), R(...(o.r || [0, 0, 0])), s, col, o);
+    const GREY = [0.24, 0.25, 0.24], CARB = [0.06, 0.06, 0.065], MOT = [0.18, 0.18, 0.19], TAN = [0.44, 0.41, 0.33];
+    const B = (lx, ly, lz, sz, col, o = {}) => P(this.local(lx, ly, lz), R(...(o.r || [0, 0, 0])), sz, col, o);
     if (!fpv) {
-      // the body: a slim armoured pod, a battery pack strapped on top, a GPS puck, antennas, the gimbal camera underneath
-      B(0, 0, 0, [0.36, 0.16, big ? 0.78 : 0.62], BODY, { shape: 0.35, mat: 'paint' });
-      B(0, 0.02, big ? 0.38 : 0.3, [0.26, 0.12, 0.16], BODY, { shape: 0.5, mat: 'paint' });
-      B(0, 0.115, -0.04, [0.24, 0.08, big ? 0.42 : 0.34], DARK, { shape: 0.2, mat: 'rubber' });
-      B(0, 0.162, -0.04, [0.26, 0.012, 0.05], TAN, {}); B(0, 0.162, 0.08, [0.26, 0.012, 0.05], TAN, {});
-      B(0, 0.2, -0.22, [0.09, 0.03, 0.09], [0.85, 0.85, 0.82], { shape: 'cylY' }); B(0, 0.17, -0.22, [0.02, 0.06, 0.02], DARK, {});
-      for (const sx of [-1, 1]) B(sx * 0.12, 0.18, -0.3, [0.012, 0.2, 0.012], DARK, { r: [-0.4, 0, sx * 0.3] });
-      B(0, -0.1, -0.33, [0.14, 0.05, 0.1], [0.1, 0.1, 0.1], {});                                                                  // rear vents
-      B(0, -0.12, 0.26, [0.12, 0.06, 0.12], DARK, { mat: 'metal' });                                                             // gimbal yoke
-      B(0, -0.2, 0.28, [0.17, 0.17, 0.17], [0.2, 0.21, 0.22], { shape: 'sphere', mat: 'metal', r: [-this.look - this.tp, 0, 0] });
-      B(0, -0.2 + Math.sin(this.look + this.tp) * 0.08, 0.28 + Math.cos(this.look + this.tp) * 0.08, [0.08, 0.08, 0.03], [0.05, 0.08, 0.12], { shape: 'cyl', mat: 'glass', r: [-this.look - this.tp, 0, 0] });
-      // landing legs
-      for (const sx of [-1, 1]) { B(sx * 0.15, -0.17, 0.12, [0.025, 0.18, 0.025], DARK, { r: [0, 0, sx * 0.25] }); B(sx * 0.15, -0.17, -0.18, [0.025, 0.18, 0.025], DARK, { r: [0, 0, sx * 0.25] }); B(sx * 0.2, -0.26, -0.03, [0.03, 0.03, 0.45], DARK, { shape: 'cyl' }); }
-      // missiles on rails along the sides
+      // fuselage: three tapered sections, nose to tail, low and narrow
+      B(0, 0, 0.02, [0.13, 0.075, L0 * 0.62], GREY, { shape: 0.45, mat: 'paint' });
+      B(0, -0.004, L0 * 0.36, [0.1, 0.06, L0 * 0.22], GREY, { shape: 0.55, mat: 'paint' });
+      B(0, 0.004, -L0 * 0.36, [0.1, 0.06, L0 * 0.2], GREY, { shape: 0.55, mat: 'paint' });
+      B(0, 0.04, -0.02, [0.09, 0.02, L0 * 0.46], CARB, { shape: 0.3, mat: 'rubber' });                                   // battery along the spine
+      B(0, 0.052, 0.1, [0.07, 0.006, 0.03], TAN, {});                                                                         // battery latch
+      B(0, 0.046, -0.16, [0.05, 0.012, 0.05], [0.8, 0.8, 0.78], { shape: 'cylY' });                                           // GPS
+      for (const sx of [-1, 1]) {
+        B(sx * 0.052, 0.0, 0.02, [0.004, 0.03, L0 * 0.5], [0.12, 0.12, 0.13], {});                                            // panel seam
+        B(sx * 0.045, 0.03, -L0 * 0.42, [0.008, 0.008, 0.2], CARB, { r: [-0.55, sx * 0.25, 0] });                              // antennas, swept back
+      }
+      // the sensor gimbal in the nose: a small turret with day + thermal lenses, looking where you look
+      const gl = -this.look - this.tp;
+      B(0, -0.02, L0 * 0.5, [0.085, 0.085, 0.085], [0.12, 0.12, 0.13], { shape: 'sphere', mat: 'metal', r: [gl, 0, 0] });
+      for (const sx of [-0.018, 0.018]) B(sx, -0.02 + Math.sin(-gl) * 0.04, L0 * 0.5 + Math.cos(gl) * 0.04, [0.024, 0.024, 0.01], sx < 0 ? [0.05, 0.1, 0.16] : [0.15, 0.05, 0.05], { shape: 'cyl', mat: 'glass', r: [gl, 0, 0] });
+      B(0, -0.045, -0.05, [0.04, 0.012, 0.08], CARB, {});                                                                      // downward sensor
+      // landing legs: two thin hoops under the body
+      for (const z of [0.12, -0.14]) { B(0, -0.055, z, [0.012, 0.012, 0.012], CARB, {}); for (const sx of [-1, 1]) B(sx * 0.06, -0.085, z, [0.012, 0.07, 0.012], CARB, { r: [0, 0, sx * 0.5] }); }
+      // munitions: slim tubes clipped under the belly, side by side
       for (let i = 0; i < this.mis; i++) {
-        const sx = i % 2 ? 1 : -1, row = Math.floor(i / 2), x = sx * (0.27 + row * 0.11), y = -0.15 - row * 0.03;
-        B(x, y + 0.05, 0.04, [0.03, 0.03, 0.4], DARK, {});
-        B(x, y, 0.04, [0.07, 0.07, 0.5], [0.55, 0.57, 0.52], { shape: 'cyl', mat: 'paint' });
-        B(x, y, 0.3, [0.07, 0.07, 0.07], [0.1, 0.1, 0.12], { shape: 'sphere', mat: 'glass' });
-        B(x, y, -0.2, [0.16, 0.01, 0.06], DARK, {}); B(x, y, -0.2, [0.01, 0.16, 0.06], DARK, {});
+        const sx = (i - (D.mis - 1) / 2) * 0.05, y = -0.065;
+        B(sx, y, 0.0, [0.035, 0.035, 0.36], [0.42, 0.44, 0.38], { shape: 'cyl', mat: 'paint' });
+        B(sx, y, 0.19, [0.035, 0.035, 0.04], [0.85, 0.7, 0.1], { shape: 'sphere' });
+        B(sx, y, -0.17, [0.07, 0.004, 0.03], CARB, {});
       }
     }
-    // the arms: fold back along the body when stowed, swing out to an X (or a hexagon) when flying
+    // arms off hinges at the four (or six) corners: folded flat along the body when stowed, swung out to an X in flight
     for (let i = 0; i < arms; i++) {
-      const open = (i + 0.5) / arms * Math.PI * 2, shut = (i < arms / 2 ? 1 : -1) * (Math.PI - 0.35);
+      const open = (i + 0.5) / arms * Math.PI * 2, front = Math.cos(open) > 0.1, side = Math.sin(open) > 0 ? 1 : -1;
+      const shut = side * (Math.cos(open) > 0 ? 0.12 : Math.PI - 0.12);
       const a = shut + (open - shut) * this.fold;
-      const ax = Math.sin(a) * AL, az = Math.cos(a) * AL;
-      const front = Math.cos(open) > 0.1;
+      const hx = side * 0.055, hz = Math.cos(open) > 0 ? L0 * 0.18 : -L0 * 0.18;                                          // the hinge
+      const ax = hx + Math.sin(a) * AL, az = hz + Math.cos(a) * AL;
       if (!fpv || front) {
         if (!fpv) {
-          B(ax / 2, 0, az / 2, [0.05, 0.045, AL], DARK, { shape: 0.4, mat: 'paint', r: [0, a, 0] });
-          B(ax, 0.02, az, [0.12, 0.11, 0.12], MOT, { shape: 'cyl', mat: 'metal' });                                                 // motor bell
-          B(ax, 0.08, az, [0.04, 0.03, 0.04], [0.6, 0.6, 0.6], { shape: 'cyl', mat: 'steel' });
-          B(ax, -0.06, az, [0.035, 0.035, 0.035], front ? [1, 1, 1] : [1, 0.15, 0.08], { em: front || (this.t * 2 + i * 0.3) % 1 < 0.5 ? 1 : 0.2, shape: 'sphere' });
+          B(hx, 0.0, hz, [0.03, 0.03, 0.03], MOT, { shape: 'cyl', mat: 'metal' });
+          B((hx + ax) / 2, 0.0, (hz + az) / 2, [0.022, 0.018, AL], CARB, { shape: 0.5, mat: 'paint', r: [0, a, 0] });       // thin carbon arm
+          B(ax, 0.012, az, [0.055, 0.05, 0.055], MOT, { shape: 'cyl', mat: 'metal' });                                     // motor
+          B(ax, 0.042, az, [0.06, 0.01, 0.06], [0.55, 0.55, 0.56], { shape: 'cyl', mat: 'steel' });
+          B(ax, -0.022, az, [0.018, 0.018, 0.018], front ? [0.2, 1, 0.3] : [1, 0.12, 0.08], { em: front || (this.t * 2 + i * 0.3) % 1 < 0.5 ? 1 : 0.15, shape: 'sphere' });
         }
-        // the props: crisp two-blade props slowing down, a blur disc and a faint blade at speed
+        // long thin two-blade props: crisp when slow, a faint disc and blade at speed
         const s = this.spin, pa = this.spinA * (i % 2 ? 1 : -1) + i;
-        if (s > 0.6) B(ax, 0.1, az, [PR * 2, 0.008, PR * 2], [0.12, 0.12, 0.12], { shape: 'cylY', alpha: 0.22 });
-        B(ax, 0.1, az, [0.04, 0.012, PR * 2], [0.06, 0.06, 0.06], { r: [0, pa - this.yaw - this.tp * 0, 0], alpha: s > 0.6 ? 0.35 : 1 });
+        if (s > 0.6) B(ax, 0.05, az, [PR * 2, 0.004, PR * 2], [0.1, 0.1, 0.1], { shape: 'cylY', alpha: 0.16 });
+        B(ax, 0.05, az, [0.03, 0.008, PR * 2], CARB, { r: [0, pa - this.yaw, 0], alpha: s > 0.6 ? 0.3 : 1 });
       }
     }
   }
