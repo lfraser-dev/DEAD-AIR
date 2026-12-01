@@ -360,9 +360,9 @@ export const SLOTS = [
   // It always has a 2-minute battery and a 750 m radio range; it hangs where your rockets or your bombs would go (you pick which).
   { id: 'drone', only: 'heli', name: 'DRONE', icon: '⌖', tiers: [
     { n: 'NONE', cost: 0, d: 'No drone. All your pylons carry weapons.' },
-    { n: 'SCOUT QUAD', cost: 2500, d: 'A small quadcopter with a camera. Press 0 to launch it and fly it yourself while your helicopter hovers on its own. No weapons: it scouts. 2-minute battery, 750 m range. It hangs where your rockets OR your bombs go (you choose which in the hangar).' },
-    { n: 'STRIKE QUAD', cost: 6000, d: 'A bigger quad that carries 2 small missiles. CLICK to fire where you\'re looking. Same battery and range.' },
-    { n: 'HEAVY HEXACOPTER', cost: 11000, d: 'Six rotors, tougher, and 4 missiles. A bit slower.' },
+    { n: 'SCOUT UAV', cost: 2500, d: 'A small fixed-wing spy plane with a camera ball, carried under your belly with its wings folded. Press 0 to launch it and fly it yourself while your helicopter hovers on its own. No weapons: it scouts. 2-minute battery, 750 m range. It hangs where your rockets OR your bombs go (you choose which in the hangar).' },
+    { n: 'STRIKE UAV', cost: 6000, d: 'Carries 2 small missiles under its wings. CLICK to fire, and steer them to wherever you\'re looking. Same battery and range.' },
+    { n: 'HEAVY STRIKE UAV', cost: 11000, d: 'A bigger UAV with a longer wing: tougher, and 4 missiles. A bit slower to turn.' },
   ] },
   { id: 'dmis', only: 'heli', name: 'DRONE WARHEADS', icon: '⌖', tiers: [
     { n: 'STANDARD', cost: 0, d: 'Small blast missiles.' },
@@ -377,12 +377,12 @@ export const SLOTS = [
   { id: 'darm', only: 'heli', name: 'DRONE ARMOUR', icon: '⌖', tiers: [
     { n: 'BARE FRAME', cost: 0, d: 'Fragile: a couple of swipes, or one bump into a wall, and it\'s wrecked.' },
     { n: 'CARBON SHELL', cost: 1800, d: 'Twice as tough.' },
-    { n: 'PROP GUARDS + KEVLAR', cost: 4200, d: 'Three times as tough, and walls only knock it about.' },
+    { n: 'KEVLAR SKIN', cost: 4200, d: 'Three times as tough, and a clipped wall only knocks it about.' },
   ] },
   { id: 'dmot', only: 'heli', name: 'DRONE MOTORS', icon: '⌖', tiers: [
-    { n: 'STOCK', cost: 0, d: 'About 80 km/h.' },
-    { n: 'RACING MOTORS', cost: 1600, d: '25% faster.' },
-    { n: 'HIGH-TORQUE', cost: 3800, d: '50% faster, and it climbs like a rocket.' },
+    { n: 'STOCK', cost: 0, d: 'About 120 km/h flat out.' },
+    { n: 'RACING MOTOR', cost: 1600, d: '20% faster.' },
+    { n: 'HIGH-TORQUE', cost: 3800, d: '40% faster, and it climbs like a rocket.' },
   ] },
   { id: 'dchg', only: 'heli', name: 'DRONE CHARGER', icon: '⌖', tiers: [
     { n: 'STANDARD', cost: 0, d: 'Back in the helicopter, a flat battery takes a minute to charge (and the missiles reload as it charges).' },
@@ -758,7 +758,7 @@ export function statsFor(eq0, kind = 'warhorse') {
     const dt = S.drone, dm = v('dmis', 2);
     S.dr = {
       tier: dt, mis: dt >= 2 ? [0, 0, 2, 4][dt] + v('dmag', 2) : 0, hp: [0, 25, 35, 50][dt] * [1, 2, 3][v('darm', 2)], tough: v('darm', 2) >= 2,
-      spd: [0, 22, 21, 19][dt] * [1, 1.25, 1.5][v('dmot', 2)], climb: [8, 10, 14][v('dmot', 2)], charge: [60, 35, 15][v('dchg', 2)], cam: v('dcam', 2),
+      spd: [0, 34, 32, 30][dt] * [1, 1.2, 1.4][v('dmot', 2)], climb: [8, 10, 14][v('dmot', 2)], charge: [60, 35, 15][v('dchg', 2)], cam: v('dcam', 2),
       dmg: [450, 450, 800][dm], rad: [5, 7.5, 8.5][dm], bat: 120, range: 750,
     };
     S.dronePylon = PREF.dronePylon === 'bombs' ? 'bombs' : 'rockets';

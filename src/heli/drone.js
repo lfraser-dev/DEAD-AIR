@@ -1,9 +1,10 @@
-// DEAD AIR · THE DRONE. A military quad- or hexacopter that rides folded up under the helicopter's belly.
+// DEAD AIR · THE DRONE: a small fixed-wing military UAV (a little Reaper) that rides under the helicopter's belly
+// with its wings folded back.
 //
-//   0          launch it: it drops off the belly, unfolds its arms, spins up, and you're flying it (the helicopter
-//              hovers on its own). 0 again sends it home: it flies back, folds up and clamps on to charge.
-//   MOUSE      look (the camera gimbal; the drone turns to follow)
-//   W/S A/D    fly forward/back, slide left/right       SPACE / SHIFT  up / down
+//   0          launch it: it drops off the belly, swings its wings out, the pusher prop starts, and you're flying it (the helicopter
+//              hovers on its own). 0 again sends it home: it flies back, hooks on, folds its wings and charges.
+//   MOUSE      look (the camera gimbal); the plane banks round to fly the way you're looking
+//   W/S        faster / slower        SPACE / SHIFT  climb / dive
 //   CLICK      fire a missile (strike drones). You steer it: it flies to wherever the middle of the screen is.
 //   C          camera: FPV, THERMAL (with a thermal camera), CHASE
 //   RIGHT CLICK zoom (with the zoom camera)
@@ -56,7 +57,7 @@ export class Drone {
   constructor(g, D) {
     this.g = g; this.D = D;
     this.state = 'dock'; this.bat = D.bat; this.mis = D.mis; this.hp = D.hp;
-    this.p = [0, 0, 0]; this.v = [0, 0, 0]; this.yaw = 0; this.look = -0.15; this.tp = 0; this.tr = 0;
+    this.p = [0, 0, 0]; this.v = [0, 0, 0]; this.yaw = 0; this.camYaw = 0; this.look = -0.15; this.tp = 0; this.tr = 0; this.spd = 0;
     this.fold = 0; this.spin = 0; this.spinA = 0; this.ctl = false; this.view = 0; this.zoom = false;
     this.missiles = []; this.trail = []; this.cd = 0; this.misT = 0; this.t = 0; this.hitT = 0; this.warn = {};
   }
@@ -68,15 +69,15 @@ export class Drone {
   // ---- 0
   key() {
     const g = this.g, H = g.heli, D = this.D;
-    if (this.state === 'fly' || this.state === 'launch') { this.state = 'home'; this.ctl = false; this.feed('DRONE RETURNING TO THE HELICOPTER', 'y'); this.view0(); return; }
+    if (this.state === 'fly' || this.state === 'launch') { this.state = 'home'; this.ctl = false; this.feed('UAV RETURNING TO THE HELICOPTER', 'y'); this.view0(); return; }
     if (this.state === 'home') { this.state = 'fly'; this.ctl = true; this.feed('BACK ON THE DRONE', 'y'); return; }
     if (this.state === 'broken' || this.state === 'fall') { this.feed('THE DRONE IS WRECKED · REBUILD IT AT A BASE (3 REARM)', 'r'); return; }
     if (this.state === 'docking') return;
     if (this.bat < D.bat * 0.25) { this.feed(`DRONE STILL CHARGING · ${Math.round((this.bat / D.bat) * 100)}%`, 'y'); return; }
     if (H.dead) return;
-    this.state = 'launch'; this.launchT = 0; this.ctl = true; this.fold = 0; this.spin = 0; this.warn = {};
-    this.p = this.dockPoint(); this.v = H.vel.slice(); this.yaw = Math.atan2(H.fwd[0], H.fwd[2]); this.look = -0.25; this.tp = this.tr = 0;
-    this.feed(`DRONE AWAY · MOUSE LOOK · W/S/A/D FLY · SPACE/SHIFT UP/DOWN${D.mis ? ' · CLICK MISSILE' : ''} · C CAMERA · 0 HOME`, 'g');
+    this.state = 'launch'; this.launchT = 0; this.ctl = true; this.trackPt = null; this.reacq = 1.2; this.fold = 0; this.spin = 0; this.warn = {};
+    this.p = this.dockPoint(); this.v = H.vel.slice(); this.yaw = this.camYaw = Math.atan2(H.fwd[0], H.fwd[2]); this.look = -0.3; this.tp = this.tr = 0; this.spd = Math.max(12, Math.hypot(H.vel[0], H.vel[2]));
+    this.feed(`UAV AWAY · MOUSE AIMS THE CAMERA (LET GO AND IT LOCKS ON, AND THE UAV CIRCLES IT) · A/D TURN · W/S SPEED · SPACE/SHIFT CLIMB/DIVE${D.mis ? ' · CLICK MISSILE' : ''} · C CAMERA · 0 HOME`, 'g');
     g.snd.click?.(900, 0.35); g.snd.grappleRelease?.();
   }
   view0() { this.g.canvas.style.filter = ''; }
@@ -91,15 +92,14 @@ export class Drone {
       this.view = views[(views.indexOf(this.view) + 1) % views.length];
       g.flash?.(['FPV CAMERA', 'THERMAL CAMERA', 'CHASE CAMERA'][this.view]);
     }
-    this.yaw -= g.mx * sens + (k('ArrowRight') - k('ArrowLeft')) * 1.8 * dt;
-    this.look = clamp(this.look - g.my * sens * (g.save.invert ? -1 : 1) + (k('ArrowUp') - k('ArrowDown')) * 1.2 * dt, -1.45, 0.6);
-    const fw = k('KeyW') - k('KeyS'), sd = k('KeyD') - k('KeyA'), up = k('Space') - (k('ShiftLeft') || k('ShiftRight'));
-    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), sp = D.spd, n = Math.hypot(fw, sd) || 1;
-    this.want = this.state === 'fly' ? [(fx * fw - fz * sd) * sp / n, up * D.climb, (fz * fw + fx * sd) * sp / n] : null;
+    // the camera: move the mouse to look about; let go and it locks on to that spot on the ground and stays on it
+    const mx = g.mx * sens + (k('ArrowRight') - k('ArrowLeft')) * 1.4 * dt, my = g.my * sens * (g.save.invert ? -1 : 1) - (k('ArrowUp') - k('ArrowDown')) * 1.2 * dt;
+    if (mx || my) { this.camYaw -= mx; this.look = clamp(this.look - my, -1.5, 0.5); this.trackPt = null; this.reacq = 0.2; }
+    this.want = { thr: k('KeyW') - k('KeyS'), up: k('Space') - (k('ShiftLeft') || k('ShiftRight')), turn: k('KeyD') - k('KeyA') };
     this.zoom = D.cam === 2 && g.btn.has(2);
     this.cd = Math.max(0, this.cd - dt);
     if ((g.clk.has(0) || g.hit('KeyF')) && g.locked) {
-      if (!D.mis) this.feed('A SCOUT DRONE HAS NO MISSILES · A STRIKE DRONE DOES', 'y');
+      if (!D.mis) this.feed('A SCOUT UAV HAS NO MISSILES · A STRIKE UAV DOES', 'y');
       else if (this.mis <= 0) this.feed('NO MISSILES LEFT · SEND IT HOME (0) TO RELOAD', 'y');
       else if (this.cd <= 0 && this.state === 'fly') this.fire();
     }
@@ -114,7 +114,7 @@ export class Drone {
   fire() {
     const g = this.g;
     this.cd = 0.9; const side = this.mis % 2 ? 1 : -1; this.mis--;
-    const o = this.local(side * 0.03, -0.09, 0.1);
+    const o = this.local(side * (this.D.tier >= 3 ? 0.55 : 0.4), -0.12, 0.05);
     const tp = this.aimPoint() || [o[0], o[1] - 50, o[2]];
     this.missiles.push({ p: o, v: [this.v[0], this.v[1] - 1, this.v[2]], d: norm([tp[0] - o[0], tp[1] - o[1], tp[2] - o[2]]), tp, t: 0, puff: 0 });
     g.snd.burst?.(0.12, 600, 0.3, 'lowpass', 1);
@@ -158,47 +158,74 @@ export class Drone {
     const v = this.v;
     if (this.state === 'launch') {
       // dropping off the belly: arms unfold, motors spin up, then it catches itself
-      this.launchT += dt; this.fold = Math.min(1, this.launchT / 0.55); this.spin = Math.min(1, this.launchT / 0.6);
-      v[1] -= 9.8 * dt * (1 - this.spin * 0.95);
-      if (this.launchT > 0.75) { this.state = 'fly'; g.snd.tone?.(300, 520, 0.4, 0.05, 'sawtooth'); }
+      // dropped off the belly: wings swing out, the prop starts, it dives a little to pick up speed and pulls out
+      this.launchT += dt; this.fold = Math.min(1, this.launchT / 0.5); this.spin = Math.min(1, this.launchT / 0.5);
+      this.spd = Math.min(this.D.spd * 0.75, this.spd + 12 * dt);
+      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+      v[0] = fx * this.spd; v[2] = fz * this.spd; v[1] += ((this.fold < 0.6 ? -4 : 0) - v[1]) * (1 - Math.exp(-4 * dt));
+      this.tp = clamp(-Math.atan2(v[1], this.spd), -0.6, 0.6);
+      if (this.launchT > 0.9) { this.state = 'fly'; g.snd.tone?.(220, 380, 0.5, 0.05, 'sawtooth'); }
     } else if (this.state === 'fly') {
-      const w = this.want || [0, 0, 0], k = 1 - Math.exp(-3.2 * dt), ax = (w[0] - v[0]) * k, az = (w[2] - v[2]) * k;
-      v[0] += ax; v[1] += (w[1] - v[1]) * (1 - Math.exp(-4 * dt)); v[2] += az;
-      this.spin = 1;
-      // the body tilts into where it's going (nose down to go forward, leans into a slide)
-      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), fv = v[0] * fx + v[2] * fz, rv = -(v[0] * fz - v[2] * fx);
-      const ta = clamp(fv / this.D.spd * 0.32 + (ax * fx + az * fz) / dt * 0.004, -0.45, 0.45), tb = clamp(rv / this.D.spd * 0.28, -0.4, 0.4);
-      this.tp += (ta - this.tp) * (1 - Math.exp(-6 * dt)); this.tr += (tb - this.tr) * (1 - Math.exp(-6 * dt));
-      // it won't fly itself into the ground: a metre is as low as it goes unless you're pushing down
+      // a plane: always flying forward, banking round to the way you're looking, climbing or diving on SPACE/SHIFT
+      const w = this.want || { thr: 0, up: 0 }, D = this.D;
+      const tgt = D.spd * (w.thr > 0 ? 1 : w.thr < 0 ? 0.5 : 0.72);
+      this.spd += clamp(tgt - this.spd, -9 * dt, 6 * dt);
+      // the camera holds on to the spot you left it on
+      if (!this.trackPt) { this.reacq = (this.reacq || 0) - dt; if (this.reacq <= 0) { const c = this.cam(); const h = c && g.world.raycast(c.eye, c.look, 1200); if (h) this.trackPt = h.point.slice(); else this.reacq = 0.3; } }
+      else { const c = this.cam(); if (c) { const d = [this.trackPt[0] - c.eye[0], this.trackPt[1] - c.eye[1], this.trackPt[2] - c.eye[2]]; this.camYaw = Math.atan2(d[0], d[2]); this.look = clamp(Math.atan2(d[1], Math.hypot(d[0], d[2])), -1.5, 0.5); } }
+      // steering: A/D to turn yourself; leave it and it circles whatever the camera is locked on (or flies straight)
+      const rate = 0.5 + 10 / Math.max(10, this.spd);
+      let want = this.yaw;
+      if (w.turn) want = this.yaw - w.turn * 1.2;
+      else if (this.trackPt) {
+        const rx = this.p[0] - this.trackPt[0], rz = this.p[2] - this.trackPt[2], dist = Math.hypot(rx, rz) || 1, OR = 90;
+        const tx = -rz / dist, tz = rx / dist, k2 = clamp((dist - OR) / OR, -1, 1.5);
+        want = Math.atan2(tx - (rx / dist) * k2, tz - (rz / dist) * k2);
+      }
+      const dy = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
+      this.yaw += clamp(dy, -rate * dt, rate * dt);
+      this.tr += (clamp(-dy * 1.3, -0.8, 0.8) - this.tr) * (1 - Math.exp(-4 * dt));
       const gy = g.groundAt(this.p[0], this.p[2]);
-      if (this.p[1] < gy + 1.0 && v[1] < 0.5 && !(w[1] < 0)) v[1] += (gy + 1.0 - this.p[1]) * 6 * dt;
+      let vy = w.up * D.climb * 1.4;
+      if (!w.up) vy = v[1] * Math.exp(-2.5 * dt);
+      if (this.p[1] < gy + 6 && w.up >= 0) vy = Math.max(vy, (gy + 6 - this.p[1]) * 2.5);   // it won't fly into the ground on its own
+      v[1] += (vy - v[1]) * (1 - Math.exp(-3 * dt));
+      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+      v[0] = fx * this.spd; v[2] = fz * this.spd;
+      this.tp += (clamp(-Math.atan2(v[1], this.spd), -0.7, 0.7) - this.tp) * (1 - Math.exp(-5 * dt));
+      this.spin = 0.6 + 0.4 * (this.spd / D.spd);
     } else if (this.state === 'home') {
-      const t = this.dockPoint(), d = [t[0] - this.p[0], t[1] - this.p[1] - 1.5, t[2] - this.p[2]], L = Math.hypot(...d) || 1, sp = Math.min(this.D.spd * 1.15, L * 1.5 + 2);
-      for (let i = 0; i < 3; i++) v[i] += (d[i] / L * sp + H.vel[i] - v[i]) * (1 - Math.exp(-3.5 * dt));
-      this.yaw += Math.atan2(Math.sin(Math.atan2(H.fwd[0], H.fwd[2]) - this.yaw), Math.cos(Math.atan2(H.fwd[0], H.fwd[2]) - this.yaw)) * Math.min(1, dt * 3);
-      this.tp *= Math.exp(-4 * dt); this.tr *= Math.exp(-4 * dt);
-      if (L < 2.2) { this.state = 'docking'; this.dockT = 0; }
+      // flying home: steer for the helicopter, slow down as it gets close, then hook on
+      const t = this.dockPoint(), d = [t[0] - this.p[0], t[1] - this.p[1], t[2] - this.p[2]], L = Math.hypot(...d) || 1;
+      const want = Math.atan2(d[0], d[2]), dy = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
+      this.yaw += clamp(dy, -1.4 * dt, 1.4 * dt); this.tr += (clamp(-dy * 1.3, -0.8, 0.8) - this.tr) * (1 - Math.exp(-4 * dt));
+      this.spd += clamp(clamp(L * 0.6, 10, this.D.spd * 0.85) - this.spd, -9 * dt, 6 * dt);
+      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+      v[0] = fx * this.spd; v[2] = fz * this.spd; v[1] += (clamp(d[1] * 0.8, -8, 8) - v[1]) * (1 - Math.exp(-3 * dt));
+      this.tp *= Math.exp(-3 * dt); this.camYaw = this.yaw;
+      if (L < 7) { this.state = 'docking'; this.dockT = 0; }
     } else if (this.state === 'docking') {
       // up into the clamp, arms fold back, motors stop
       this.dockT += dt; const t = this.dockPoint();
       for (let i = 0; i < 3; i++) { this.p[i] += (t[i] - this.p[i]) * Math.min(1, dt * 6); v[i] = H.vel[i]; }
-      this.fold = Math.max(0, 1 - this.dockT / 0.5); this.spin = Math.max(0, 1 - this.dockT / 0.6);
+      this.fold = Math.max(0, 1 - this.dockT / 0.5); this.spin = Math.max(0, 1 - this.dockT / 0.6); this.tr *= 0.9; this.tp *= 0.9;
+      this.yaw += Math.atan2(Math.sin(Math.atan2(H.fwd[0], H.fwd[2]) - this.yaw), Math.cos(Math.atan2(H.fwd[0], H.fwd[2]) - this.yaw)) * Math.min(1, dt * 8);
       if (this.dockT > 0.65) { this.state = 'dock'; this.ctl = false; this.misT = 0; this.view0(); this.feed(`DRONE DOCKED · CHARGING (${Math.round(this.D.charge)}s FROM FLAT)`, 'g'); g.snd.click?.(1200, 0.35); }
       this.audio(dt);
       return;
     } else if (this.state === 'fall') {
-      v[1] -= 9.8 * dt; this.spin = Math.max(0, this.spin - dt * 0.8); this.tr += dt * 2.5; this.yaw += dt * 4;
+      v[1] -= 9.8 * dt; this.spin = Math.max(0, this.spin - dt * 0.8); this.tr += dt * 2.5; this.yaw += dt * 1.5; this.tp = Math.min(1.2, this.tp + dt);
     }
     // moving, and what it hits
     const old = this.p.slice();
     for (let i = 0; i < 3; i++) this.p[i] += v[i] * dt;
-    const gy = g.groundAt(this.p[0], this.p[2]), sp = Math.hypot(v[0], v[1], v[2]), r = this.D.tier >= 3 ? 0.65 : 0.55;
+    const gy = g.groundAt(this.p[0], this.p[2]), sp = Math.hypot(v[0], v[1], v[2]), r = this.D.tier >= 3 ? 0.9 : 0.7;
     const wall = g.world.firstOverlap([this.p[0] - r, this.p[1] - 0.15, this.p[2] - r], [this.p[0] + r, this.p[1] + 0.15, this.p[2] + r]);
     const water = this.p[1] < WATER + 0.2 && gy <= WATER + 0.2;
     if (wall || this.p[1] < gy + 0.25 || water) {
       if (this.state === 'fall' || water) { this.wreck(water); return; }
       this.p = old; if (this.p[1] < gy + 0.25) this.p[1] = gy + 0.25;
-      if (sp > 4 && this.state !== 'home') { this.hurt(sp * (this.D.tough ? 1.1 : 2.6)); g.fx.sparks(this.p, 8, [1, 0.8, 0.5], 4, 0.3, 0.04, 1); g.snd.click?.(700, 0.3, 2); }
+      if (sp > 4 && this.state !== 'home') { this.hurt(sp * (this.D.tough ? 1.3 : 2.6)); this.spd *= 0.4; g.fx.sparks(this.p, 8, [1, 0.8, 0.5], 4, 0.3, 0.04, 1); g.snd.click?.(700, 0.3, 2); }
       for (let i = 0; i < 3; i++) v[i] *= -0.25;
       if (this.state === 'home') this.p[1] += 6 * dt;
     }
@@ -264,13 +291,13 @@ export class Drone {
   // ---- the camera: FPV from the gimbal under the nose, or a chase view
   cam() {
     if (!(this.ctl && (this.state === 'fly' || this.state === 'launch' || this.state === 'fall'))) return null;
-    const look = [Math.cos(this.look) * Math.sin(this.yaw), Math.sin(this.look), Math.cos(this.look) * Math.cos(this.yaw)];
+    const look = [Math.cos(this.look) * Math.sin(this.camYaw), Math.sin(this.look), Math.cos(this.look) * Math.cos(this.camYaw)];
     if (this.view === 2) {
-      const eye = [this.p[0] - look[0] * 2.8, this.p[1] - look[1] * 2.8 + 0.7, this.p[2] - look[2] * 2.8];
+      const eye = [this.p[0] - look[0] * 6, this.p[1] - look[1] * 6 + 1.4, this.p[2] - look[2] * 6];
       eye[1] = Math.max(eye[1], this.g.terrain.heightAt(eye[0], eye[2]) + 0.5, WATER + 0.5);
       return { eye, look, fov: this.zoom ? 24 : 70 };
     }
-    return { eye: this.local(0, -0.03, this.D.tier >= 3 ? 0.36 : 0.3), look, fov: this.zoom ? 22 : 82 };
+    return { eye: this.local(0, -0.2, this.D.tier >= 3 ? 0.6 : 0.45), look, fov: this.zoom ? 22 : 82 };
   }
 
   // ---- the model
@@ -294,61 +321,58 @@ export class Drone {
     if (this.state === 'dock') return;                       // folded under the belly: chopper.js draws it there
     // ...and you don't see your own drone in FPV (just the tips of the front props at the top of the picture)
     const fpv = this.cam() && this.view !== 2;
-    const D = this.D, big = D.tier >= 3, arms = big ? 6 : 4;
-    // a slim military quad (think Skydio X10D / Anafi USA): a narrow tapered fuselage with the sensor gimbal in the nose,
-    // thin carbon arms off hinges at the corners, motor pods and long thin props, two antennas swept back off the rear
-    const L0 = big ? 0.62 : 0.5, AL = big ? 0.62 : 0.5, PR = big ? 0.34 : 0.3;
+    if (fpv) return;                                         // in FPV you're looking out of the nose camera
+    // a small military UAV, like a little Reaper: a slim fuselage with a bulged nose (the satellite dish) and a sensor
+    // ball underneath, long straight wings (folded back along the body when stowed), a Y-tail and a pusher prop
+    const D = this.D, big = D.tier >= 3, S = big ? 3.2 : 2.5, Lf = big ? 1.8 : 1.4, PR = big ? 0.34 : 0.27;
     const R = (a, b, c) => [this.tp + a, this.yaw + b, this.tr + c];
-    const GREY = [0.24, 0.25, 0.24], CARB = [0.06, 0.06, 0.065], MOT = [0.18, 0.18, 0.19], TAN = [0.44, 0.41, 0.33];
+    const GREY = [0.55, 0.57, 0.58], DARK = [0.1, 0.1, 0.11], LIGHT = [0.66, 0.68, 0.69];
     const B = (lx, ly, lz, sz, col, o = {}) => P(this.local(lx, ly, lz), R(...(o.r || [0, 0, 0])), sz, col, o);
-    if (!fpv) {
-      // fuselage: three tapered sections, nose to tail, low and narrow
-      B(0, 0, 0.02, [0.13, 0.075, L0 * 0.62], GREY, { shape: 0.45, mat: 'paint' });
-      B(0, -0.004, L0 * 0.36, [0.1, 0.06, L0 * 0.22], GREY, { shape: 0.55, mat: 'paint' });
-      B(0, 0.004, -L0 * 0.36, [0.1, 0.06, L0 * 0.2], GREY, { shape: 0.55, mat: 'paint' });
-      B(0, 0.04, -0.02, [0.09, 0.02, L0 * 0.46], CARB, { shape: 0.3, mat: 'rubber' });                                   // battery along the spine
-      B(0, 0.052, 0.1, [0.07, 0.006, 0.03], TAN, {});                                                                         // battery latch
-      B(0, 0.046, -0.16, [0.05, 0.012, 0.05], [0.8, 0.8, 0.78], { shape: 'cylY' });                                           // GPS
-      for (const sx of [-1, 1]) {
-        B(sx * 0.052, 0.0, 0.02, [0.004, 0.03, L0 * 0.5], [0.12, 0.12, 0.13], {});                                            // panel seam
-        B(sx * 0.045, 0.03, -L0 * 0.42, [0.008, 0.008, 0.2], CARB, { r: [-0.55, sx * 0.25, 0] });                              // antennas, swept back
-      }
-      // the sensor gimbal in the nose: a small turret with day + thermal lenses, looking where you look
-      const gl = -this.look - this.tp;
-      B(0, -0.02, L0 * 0.5, [0.085, 0.085, 0.085], [0.12, 0.12, 0.13], { shape: 'sphere', mat: 'metal', r: [gl, 0, 0] });
-      for (const sx of [-0.018, 0.018]) B(sx, -0.02 + Math.sin(-gl) * 0.04, L0 * 0.5 + Math.cos(gl) * 0.04, [0.024, 0.024, 0.01], sx < 0 ? [0.05, 0.1, 0.16] : [0.15, 0.05, 0.05], { shape: 'cyl', mat: 'glass', r: [gl, 0, 0] });
-      B(0, -0.045, -0.05, [0.04, 0.012, 0.08], CARB, {});                                                                      // downward sensor
-      // landing legs: two thin hoops under the body
-      for (const z of [0.12, -0.14]) { B(0, -0.055, z, [0.012, 0.012, 0.012], CARB, {}); for (const sx of [-1, 1]) B(sx * 0.06, -0.085, z, [0.012, 0.07, 0.012], CARB, { r: [0, 0, sx * 0.5] }); }
-      // munitions: slim tubes clipped under the belly, side by side
-      for (let i = 0; i < this.mis; i++) {
-        const sx = (i - (D.mis - 1) / 2) * 0.05, y = -0.065;
-        B(sx, y, 0.0, [0.035, 0.035, 0.36], [0.42, 0.44, 0.38], { shape: 'cyl', mat: 'paint' });
-        B(sx, y, 0.19, [0.035, 0.035, 0.04], [0.85, 0.7, 0.1], { shape: 'sphere' });
-        B(sx, y, -0.17, [0.07, 0.004, 0.03], CARB, {});
-      }
-    }
-    // arms off hinges at the four (or six) corners: folded flat along the body when stowed, swung out to an X in flight
-    for (let i = 0; i < arms; i++) {
-      const open = (i + 0.5) / arms * Math.PI * 2, front = Math.cos(open) > 0.1, side = Math.sin(open) > 0 ? 1 : -1;
-      const shut = side * (Math.cos(open) > 0 ? 0.12 : Math.PI - 0.12);
-      const a = shut + (open - shut) * this.fold;
-      const hx = side * 0.055, hz = Math.cos(open) > 0 ? L0 * 0.18 : -L0 * 0.18;                                          // the hinge
-      const ax = hx + Math.sin(a) * AL, az = hz + Math.cos(a) * AL;
-      if (!fpv || front) {
-        if (!fpv) {
-          B(hx, 0.0, hz, [0.03, 0.03, 0.03], MOT, { shape: 'cyl', mat: 'metal' });
-          B((hx + ax) / 2, 0.0, (hz + az) / 2, [0.022, 0.018, AL], CARB, { shape: 0.5, mat: 'paint', r: [0, a, 0] });       // thin carbon arm
-          B(ax, 0.012, az, [0.055, 0.05, 0.055], MOT, { shape: 'cyl', mat: 'metal' });                                     // motor
-          B(ax, 0.042, az, [0.06, 0.01, 0.06], [0.55, 0.55, 0.56], { shape: 'cyl', mat: 'steel' });
-          B(ax, -0.022, az, [0.018, 0.018, 0.018], front ? [0.2, 1, 0.3] : [1, 0.12, 0.08], { em: front || (this.t * 2 + i * 0.3) % 1 < 0.5 ? 1 : 0.15, shape: 'sphere' });
+    // fuselage
+    B(0, 0, 0, [0.17, 0.17, Lf * 0.7], GREY, { shape: 'cyl', mat: 'paint' });
+    B(0, 0.025, Lf * 0.36, [0.2, 0.22, Lf * 0.26], GREY, { shape: 'sphere', mat: 'paint' });                         // the bulged nose
+    B(0, 0.075, Lf * 0.24, [0.16, 0.1, Lf * 0.3], LIGHT, { shape: 'sphere', mat: 'paint' });                          // satcom hump
+    B(0, 0.01, -Lf * 0.38, [0.12, 0.12, Lf * 0.3], GREY, { shape: 'sphere', mat: 'paint' });                          // tail cone
+    B(0, 0.1, -Lf * 0.05, [0.09, 0.06, 0.22], GREY, { shape: 0.5, mat: 'paint' });                                    // engine intake on top
+    B(0, 0.135, -Lf * 0.05 + 0.1, [0.06, 0.02, 0.02], DARK, {});
+    // the sensor ball under the nose, looking where you look
+    const gl = -this.look - this.tp, gy = Math.atan2(Math.sin(this.camYaw - this.yaw), Math.cos(this.camYaw - this.yaw));
+    B(0, -0.12, Lf * 0.3, [0.13, 0.13, 0.13], [0.2, 0.21, 0.22], { shape: 'sphere', mat: 'metal', r: [gl, gy, 0] });
+    B(Math.sin(gy) * 0.05, -0.12 + Math.sin(-gl) * 0.05, Lf * 0.3 + Math.cos(gy) * Math.cos(gl) * 0.05, [0.05, 0.05, 0.015], [0.05, 0.1, 0.18], { shape: 'cyl', mat: 'glass', r: [gl, gy, 0] });
+    B(0, -0.06, Lf * 0.3, [0.05, 0.05, 0.05], DARK, { shape: 'cyl', mat: 'metal' });
+    // the wings: hinge at the root on top of the body, swing from folded-back to straight out
+    const th = (1 - this.fold) * Math.PI * 0.47, wl = S / 2 - 0.06;
+    for (const sx of [-1, 1]) {
+      const dir = [sx * Math.cos(th), 0, -Math.sin(th)], ry = sx > 0 ? th : Math.PI - th, root = [sx * 0.06, 0.07, 0.04 - (1 - this.fold) * 0.1];
+      const at = (f, y = 0) => [root[0] + dir[0] * wl * f, root[1] + y, root[2] + dir[2] * wl * f];
+      const c = at(0.5); B(c[0], c[1], c[2], [wl, 0.028, 0.2], GREY, { shape: 0.3, mat: 'paint', r: [0, ry, 0] });
+      const e = at(0.62, -0.002); B(e[0], e[1], e[2] - 0.085, [wl * 0.45, 0.012, 0.06], LIGHT, { r: [0, ry, 0], mat: 'paint' });   // aileron
+      const tip = at(1); B(tip[0], tip[1] + 0.03, tip[2] - 0.02, [0.012, 0.07, 0.13], GREY, { mat: 'paint', r: [0, ry, 0] });          // winglet
+      B(tip[0], tip[1], tip[2] + 0.04, [0.03, 0.03, 0.03], sx > 0 ? [0.1, 1, 0.2] : [1, 0.1, 0.05], { em: 1, shape: 'sphere' });
+      // pylons and missiles under the wings (only once they're out)
+      if (this.fold > 0.95) {
+        const per = Math.ceil(D.mis / 2), n = Math.max(0, Math.min(per, Math.ceil((this.mis - (sx > 0 ? 0 : 1)) / 2)));
+        for (let k = 0; k < per; k++) {
+          const pp = at(0.32 + k * 0.22, -0.05);
+          B(pp[0], pp[1] + 0.02, pp[2], [0.02, 0.05, 0.12], DARK, {});
+          if (k < n) { B(pp[0], pp[1] - 0.03, pp[2] + 0.02, [0.045, 0.045, 0.36], [0.42, 0.44, 0.38], { shape: 'cyl', mat: 'paint' }); B(pp[0], pp[1] - 0.03, pp[2] + 0.2, [0.045, 0.045, 0.045], [0.85, 0.7, 0.1], { shape: 'sphere' }); B(pp[0], pp[1] - 0.03, pp[2] - 0.15, [0.1, 0.004, 0.03], DARK, {}); }
         }
-        // long thin two-blade props: crisp when slow, a faint disc and blade at speed
-        const s = this.spin, pa = this.spinA * (i % 2 ? 1 : -1) + i;
-        if (s > 0.6) B(ax, 0.05, az, [PR * 2, 0.004, PR * 2], [0.1, 0.1, 0.1], { shape: 'cylY', alpha: 0.16 });
-        B(ax, 0.05, az, [0.03, 0.008, PR * 2], CARB, { r: [0, pa - this.yaw, 0], alpha: s > 0.6 ? 0.3 : 1 });
       }
     }
+    // Y-tail: two surfaces up in a V, one fin down
+    for (const sx of [-1, 1]) B(sx * 0.14, 0.11, -Lf * 0.47, [0.32, 0.018, 0.16], GREY, { shape: 0.3, mat: 'paint', r: [0, 0, sx * 0.62] });
+    B(0, -0.12, -Lf * 0.47, [0.018, 0.2, 0.15], GREY, { shape: 0.3, mat: 'paint' });
+    // the pusher prop on the back
+    const pz = -Lf * 0.56;
+    B(0, 0.01, pz + 0.02, [0.07, 0.07, 0.09], DARK, { shape: 'sphere', mat: 'metal' });
+    if (this.spin > 0.5) B(0, 0.01, pz, [PR * 2, PR * 2, 0.005], [0.12, 0.12, 0.12], { shape: 'cyl', alpha: 0.18 });
+    for (let k = 0; k < 3; k++) {
+      const a = this.spinA * 1.5 + k * (Math.PI * 2 / 3);
+      B(-Math.sin(a) * PR * 0.5, 0.01 + Math.cos(a) * PR * 0.5, pz, [0.035, PR, 0.012], DARK, { r: [0, 0, a], alpha: this.spin > 0.5 ? 0.35 : 1 });
+    }
+    // lights: a strobe on the belly, a beacon on top
+    B(0, -0.1, -Lf * 0.1, [0.03, 0.03, 0.03], [1, 1, 1], { em: (this.t * 1.2) % 1 < 0.1 ? 1 : 0.05, shape: 'sphere' });
+    B(0, 0.1, -Lf * 0.25, [0.03, 0.03, 0.03], [1, 0.15, 0.1], { em: (this.t * 1.5) % 1 < 0.5 ? 1 : 0.15, shape: 'sphere' });
   }
 
   // ---- HUD: the meter on the left (always), and the drone camera overlay while you fly it
@@ -385,7 +409,7 @@ export class Drone {
     if (!on) return;
     o.classList.toggle('chase', this.view === 2);
     const q = this.q, gy = g.groundAt(this.p[0], this.p[2]), sp = Math.hypot(this.v[0], this.v[2]) * 3.6;
-    const hd = ((Math.round((-this.yaw * 180) / Math.PI) % 360) + 540) % 360;
+    const hd = ((Math.round((-this.camYaw * 180) / Math.PI) % 360) + 540) % 360;
     q('hdg').textContent = `${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(hd / 45) % 8]} ${String(hd).padStart(3, '0')}°`;
     q('alt').textContent = `${Math.max(0, Math.round(this.p[1] - gy))} M`;
     q('spd').textContent = `${Math.round(sp)} KM/H`;
@@ -401,8 +425,9 @@ export class Drone {
     q('clock').textContent = `${String(Math.floor(this.t / 60)).padStart(2, '0')}:${String(Math.floor(this.t) % 60).padStart(2, '0')}`;
     o.querySelector('.rec i').style.opacity = (this.t * 1.5) % 1 < 0.5 ? 1 : 0.15;
     q('mis').textContent = D.mis ? `${'▮'.repeat(this.mis)}${'▯'.repeat(Math.max(0, D.mis - this.mis))}` : 'SCOUT · NO WEAPONS';
-    q('help').textContent = `${D.mis ? 'CLICK FIRE (YOU STEER IT) · ' : ''}W/S/A/D FLY · SPACE/SHIFT UP/DOWN · C CAMERA${D.cam === 2 ? ' · RIGHT CLICK ZOOM' : ''} · 0 HOME`;
+    q('help').textContent = `${D.mis ? 'CLICK FIRE · ' : ''}MOUSE AIM (LOCKS ON) · A/D TURN · W/S SPEED · SPACE/SHIFT CLIMB/DIVE · C CAMERA${D.cam === 2 ? ' · RIGHT CLICK ZOOM' : ''} · 0 HOME`;
     o.querySelector('.ret').classList.toggle('armed', D.mis > 0 && this.mis > 0 && this.cd <= 0);
+    q('mode').textContent += this.trackPt ? ' · LOCKED' : '';
     const w = this.bat < 30 ? 'LOW BATTERY · PRESS 0' : sig < 0.15 ? 'SIGNAL WEAK · TURN BACK' : this.hp < D.hp * 0.35 ? 'DRONE DAMAGED' : this.state === 'fall' ? 'SIGNAL LOST' : '';
     q('warn').textContent = w; q('warn').style.opacity = (this.t * 2) % 1 < 0.6 ? 1 : 0.4;
     o.querySelector('.noise').style.opacity = (this.state === 'fall' ? 0.9 : Math.max(0, 0.35 - sig) * 2.2 + (this.hitT > 0 ? 0.3 : 0)).toFixed(2);
