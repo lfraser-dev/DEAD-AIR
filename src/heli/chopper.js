@@ -837,10 +837,10 @@ export function chopperParts(eq, paint, st, H, kind = 'warhorse') {
   }
   // ---- the drone, folded up and clamped under the belly (gone while it's out flying)
   if (eq.drone && !st.droneOut) {
-    const dz = 0.4, dy = -1.42, big = eq.drone >= 3, DB = [0.16, 0.17, 0.18];
+    const dz = 0.4, dy = -1.42, big = eq.drone >= 3, DB = [0.3, 0.32, 0.28];
     add('drone', [0, dy + 0.32, dz], [0, 0, 0], [0.12, 0.34, 0.12], GUNM, { mat: 'metal' });                           // the clamp
-    add('drone', [0, dy, dz], [0, 0, 0], [0.46, 0.2, big ? 0.72 : 0.58], DB, { shape: 0.25, mat: 'paint' });
-    add('drone', [0, dy + 0.11, dz + 0.05], [0, 0, 0], [0.32, 0.06, 0.32], [0.9, 0.45, 0.1], { shape: 0.4 });
+    add('drone', [0, dy, dz], [0, 0, 0], [0.36, 0.16, big ? 0.78 : 0.62], DB, { shape: 0.35, mat: 'paint' });
+    add('drone', [0, dy + 0.115, dz - 0.04], [0, 0, 0], [0.24, 0.08, big ? 0.42 : 0.34], [0.07, 0.07, 0.08], { shape: 0.2, mat: 'rubber' });
     add('drone', [0, dy - 0.12, dz - 0.26], [0, 0, 0], [0.15, 0.15, 0.15], [0.1, 0.1, 0.12], { shape: 'sphere', mat: 'glass' });
     const arms = big ? 6 : 4;
     for (let i = 0; i < arms; i++) {                                                                                   // arms folded back along the body
